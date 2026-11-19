@@ -25,7 +25,8 @@ import java.nio.file.{Files, Paths}
   * }}}
   *
   * The produced objects are meant to be diffed against the hand-written
-  * `as`-based references with `samples/compare.py`.
+  * `as`-based references with `samples/compare.py`. Both architectures are
+  * emitted; the amd64 file keeps its `gen.o` name.
   */
 object WriterHarness {
 
@@ -38,31 +39,65 @@ object WriterHarness {
     Seq(v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >> 24) & 0xff)
   }
 
+  /** The aarch64 no-operation, word `0xD503201F`. As a little-endian pair of
+    * bytes on disk this reads `1f 20 03 d5`, which is what the reference
+    * assembles for code alignment.
+    */
+  private val nop: Array[Byte] = le32(0xD503201F)
+
   /** The minimal unit of `samples/01-minimal-unit`, expressed through the
     * model. Every offset below mirrors that sample's `unit.s`.
+    *
+    * The layout is the same on both architectures: the descriptor stores
+    * 32-bit offsets relative to itself, so the field contents and the addend
+    * rule are identical. What differs is the instruction encoding and the
+    * relocation numbering.
     */
-  def minimalUnit(): ObjectFile = {
-    val file = new ObjectFile(Arch.AMD64)
+  def minimalUnit(arch: Arch): ObjectFile = {
+    val file = new ObjectFile(arch)
 
     // .text: def_table (2 x int32 offsets), then add and sub.
     // The entries are intra-section and therefore resolved here, in a scratch
     // buffer, the same way the assembler resolves them before the writer runs.
     val textBuf = new ByteBuffer
     textBuf.putZeroes(8) // def_table, filled in below
-    textBuf.align(16)
+
+    // `as` fills code alignment with NOPs on aarch64 and with a multi-byte
+    // pattern on amd64; the amd64 side keeps plain zero fill here because that
+    // difference is already known and diffed.
+    def alignCode(): Unit = {
+      if (arch == Arch.ARM64) {
+        while (textBuf.length % 16 != 0) {
+          textBuf.putBytes(nop)
+        }
+      } else {
+        textBuf.align(16)
+      }
+    }
+
+    val addBody = arch match {
+      case Arch.ARM64 => le32(0x0b010000) ++ le32(0xd65f03c0) // add w0, w0, w1; ret
+      case _ => Array[Byte](0x48, 0x8d.toByte, 0x04, 0x37, 0xc3.toByte)
+    }
+    val subBody = arch match {
+      case Arch.ARM64 => le32(0x4b010000) ++ le32(0xd65f03c0) // sub w0, w0, w1; ret
+      case _ => Array[Byte](0x48, 0x89.toByte, 0xf8.toByte,
+        0x48, 0x29, 0xf0.toByte, 0xc3.toByte)
+    }
+
+    alignCode()
     val addOff = textBuf.length.toLong
-    textBuf.putBytes(Array[Byte](0x48, 0x8d.toByte, 0x04, 0x37, 0xc3.toByte))
-    textBuf.align(16)
+    textBuf.putBytes(addBody)
+    alignCode()
     val subOff = textBuf.length.toLong
-    textBuf.putBytes(Array[Byte](0x48, 0x89.toByte, 0xf8.toByte,
-      0x48, 0x29, 0xf0.toByte, 0xc3.toByte))
+    textBuf.putBytes(subBody)
     textBuf.setBytes(0, le32Ints(addOff.toInt))
     textBuf.setBytes(4, le32Ints(subOff.toInt))
 
     val text = file.section(".text", SectionKind.Text, 16)
     val defTable = new Symbol("def_table")
-    val add = new Symbol("add", Binding.Global, SymbolType.Func, size = 5)
-    val sub = new Symbol("sub", Binding.Global, SymbolType.Func, size = 7)
+    val add = new Symbol("add", Binding.Global, SymbolType.Func, size = addBody.length)
+    val sub = new Symbol("sub", Binding.Global, SymbolType.Func, size = subBody.length)
     text.putBytes(textBuf.toByteArray)
     text.defineSymbolAt(defTable, 0)
     text.defineSymbolAt(add, addOff)
@@ -82,12 +117,18 @@ object WriterHarness {
 
     // .init: the register call, no ret and no alignment.
     val init = file.section(".init", SectionKind.Text, 1)
-    val initSym = new Symbol("cj_unit_init", Binding.Global, SymbolType.Func, size = 12)
+    val initBody = arch match {
+      // adrp x0, desc ; add x0, x0, :lo12:desc ; bl cj_register_unit
+      case Arch.ARM64 => le32(0x90000000) ++ le32(0x91000000) ++ le32(0x94000000)
+      case _ => Array[Byte](
+        0x48, 0x8d.toByte, 0x3d, 0, 0, 0, 0, // lea desc(%rip), %rdi
+        0xe8.toByte, 0, 0, 0, 0              // call cj_register_unit@PLT
+      )
+    }
+    val initSym = new Symbol("cj_unit_init", Binding.Global, SymbolType.Func,
+      size = initBody.length)
     init.defineSymbol(initSym)
-    init.putBytes(Array[Byte](
-      0x48, 0x8d.toByte, 0x3d, 0, 0, 0, 0, // lea desc(%rip), %rdi
-      0xe8.toByte, 0, 0, 0, 0              // call cj_register_unit@PLT
-    ))
+    init.putBytes(initBody)
 
     val runtime = file.symbol("cj_register_unit", Binding.Global)
 
@@ -108,13 +149,29 @@ object WriterHarness {
     // Each field stores target - desc. A PC32 relocation computes S + A - P,
     // and P is the field's own address (desc + fieldOffset), so the addend has
     // to be exactly the field offset to cancel it out.
-    val fields = Seq((4, defTable), (8, funcTable), (12, fuhTable), (16, gvTable))
-    for ((offset, target) <- fields) {
-      desc.reloc(offset, Amd64Relocation.R_X86_64_PC32, BySymbol(target), offset)
+    // The kind differs per architecture, the rule does not: `PRE`/`PC` mean
+    // the same `S + A - P` on both.
+    val pcRel = arch match {
+      case Arch.ARM64 => Arm64Relocation.R_AARCH64_PREL32
+      case _ => Amd64Relocation.R_X86_64_PC32
     }
 
-    init.reloc(3, Amd64Relocation.R_X86_64_PC32, BySymbol(descSym), -4)
-    init.reloc(8, Amd64Relocation.R_X86_64_PLT32, BySymbol(runtime), -4)
+    val fields = Seq((4, defTable), (8, funcTable), (12, fuhTable), (16, gvTable))
+    for ((offset, target) <- fields) {
+      desc.reloc(offset, pcRel, BySymbol(target), offset)
+    }
+
+    arch match {
+      case Arch.ARM64 =>
+        // The page and page-offset halves of `desc`; the call is a direct
+        // branch, so its addend is zero like `as` leaves it.
+        init.reloc(0, Arm64Relocation.R_AARCH64_ADR_PREL_PG_HI21, BySymbol(descSym), 0)
+        init.reloc(4, Arm64Relocation.R_AARCH64_ADD_ABS_LO12_NC, BySymbol(descSym), 0)
+        init.reloc(8, Arm64Relocation.R_AARCH64_CALL26, BySymbol(runtime), 0)
+      case _ =>
+        init.reloc(3, Amd64Relocation.R_X86_64_PC32, BySymbol(descSym), -4)
+        init.reloc(8, Amd64Relocation.R_X86_64_PLT32, BySymbol(runtime), -4)
+    }
 
     file
   }
@@ -123,8 +180,10 @@ object WriterHarness {
     val dir = Paths.get(if (args.nonEmpty) args(0) else ".")
     Files.createDirectories(dir)
 
-    val out = dir.resolve("gen.o")
-    Files.write(out, Elf64Writer.write(minimalUnit()))
-    println(s"wrote $out")
+    for ((arch, name) <- Seq(Arch.AMD64 -> "gen.o", Arch.ARM64 -> "gen-arm64.o")) {
+      val out = dir.resolve(name)
+      Files.write(out, Elf64Writer.write(minimalUnit(arch)))
+      println(s"wrote $out")
+    }
   }
 }
