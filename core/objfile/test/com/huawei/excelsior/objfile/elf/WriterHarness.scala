@@ -8,6 +8,7 @@
 
 package com.huawei.excelsior.objfile.elf
 
+import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.objfile.*
 import xscala.io.ByteBuffer
 
@@ -41,7 +42,7 @@ object WriterHarness {
     * model. Every offset below mirrors that sample's `unit.s`.
     */
   def minimalUnit(): ObjectFile = {
-    val file = new ObjectFile
+    val file = new ObjectFile(Arch.AMD64)
 
     // .text: def_table (2 x int32 offsets), then add and sub.
     // The entries are intra-section and therefore resolved here, in a scratch

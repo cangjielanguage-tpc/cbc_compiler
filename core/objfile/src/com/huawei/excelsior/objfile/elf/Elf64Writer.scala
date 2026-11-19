@@ -8,13 +8,20 @@
 
 package com.huawei.excelsior.objfile.elf
 
+import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.objfile.*
 import xscala.io.{ByteBuffer, DataOutput}
 import xscala.util.MathUtils.alignUp
 
 import scala.collection.mutable
 
-/** Relocatable ELF64 object writer for x86-64.
+/** Relocatable ELF64 object writer.
+  *
+  * The file format is the same for every 64-bit target; only `e_machine` and
+  * the numbering of the relocation types differ, so one writer serves
+  * [[Arch.AMD64]] and [[Arch.ARM64]] alike. The target is taken from the
+  * [[ObjectFile]] itself rather than passed in, so a file whose relocations
+  * belong to another machine is rejected instead of silently mis-encoded.
   *
   * Emits a single `ET_REL` file. There are no program headers and no dynamic
   * information: turning an object into an executable is the system linker's
@@ -59,8 +66,6 @@ object Elf64Writer {
   private val STB_LOCAL = 0
   private val STB_GLOBAL = 1
 
-  private val EM_AMD64 = 62
-
   /** Sizes of the ELF64 structures this writer emits. */
   private val EHDR_SIZE = 64
   private val SHDR_SIZE = 64
@@ -73,16 +78,30 @@ object Elf64Writer {
   private val STRTAB_NAME = ".strtab"
   private val SHSTRTAB_NAME = ".shstrtab"
 
-  /** Serialises `file` as a relocatable ELF64 object for x86-64. */
+  /** Serialises `file` as a relocatable ELF64 object for the file's own
+    * architecture.
+    */
   def write(file: ObjectFile): Array[Byte] = {
     val out = new ByteBuffer(1024)
     writeTo(file, out)
     out.toByteArray
   }
 
-  /** Serialises `file` as a relocatable ELF64 object for x86-64. */
+  /** Serialises `file` as a relocatable ELF64 object for the file's own
+    * architecture.
+    */
   def writeTo(file: ObjectFile, out: DataOutput): Unit = {
     new Emitter(file).emit(out)
+  }
+
+  /** Value of `e_machine` for `arch`, per the System V ABI register of
+    * machine identifiers.
+    */
+  private def machineOf(arch: Arch): Int = arch match {
+    case Arch.AMD64 => 62
+    case Arch.ARM64 => 183
+    case Arch.CBC =>
+      throw new IllegalArgumentException(s"$arch is not an ELF machine")
   }
 
   /** A section as it will appear in the output, independent of where its bytes
@@ -225,7 +244,7 @@ object Elf64Writer {
       out.putZeroes(EI_NIDENT - 9) // padding of e_ident
 
       out.putW16(ET_REL)
-      out.putW16(EM_AMD64)
+      out.putW16(machineOf(file.arch))
       out.putW32(EV_CURRENT)
       out.putW64(0) // e_entry
       out.putW64(0) // e_phoff
@@ -334,7 +353,16 @@ object Elf64Writer {
           case BySection(sec)   => sectionIndex(sec)
         }
         val code = relocation.kind match {
-          case amd64: Amd64Relocation => amd64.code
+          case elfKind: Elf64Relocation =>
+            if (elfKind.arch != file.arch) {
+              throw new IllegalArgumentException(
+                s"relocation kind ${relocation.kind} belongs to ${elfKind.arch}, " +
+                  s"but the file is ${file.arch}")
+            }
+            elfKind.code
+          case other =>
+            throw new IllegalArgumentException(
+              s"relocation kind $other is not an ELF64 relocation")
         }
         buf.putW64(relocation.offset)
         buf.putW64((targetIndex.toLong << 32) | (code.toLong & 0xffffffffL))

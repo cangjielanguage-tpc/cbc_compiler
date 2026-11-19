@@ -8,14 +8,16 @@
 
 package com.huawei.excelsior.objfile.elf
 
-import com.huawei.excelsior.objfile.RelocationKind
+import com.huawei.excelsior.common.Arch
 
 /** x86-64 relocation types, as defined by the System V ABI.
   *
   * Only the ones a code generator can plausibly emit are listed; adding a
   * missing one is a one-line change.
   */
-enum Amd64Relocation(val code: Int) extends RelocationKind {
+enum Amd64Relocation(val code: Int) extends Elf64Relocation {
+
+  def arch: Arch = Arch.AMD64
 
   /** `S + A`, absolute 64-bit. */
   case R_X86_64_64 extends Amd64Relocation(1)

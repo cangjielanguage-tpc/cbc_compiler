@@ -8,6 +8,7 @@
 
 package com.huawei.excelsior.objfile
 
+import com.huawei.excelsior.common.Arch
 import xscala.io.{ByteBuffer, DataOutput}
 import xscala.util.MathUtils.alignUp
 
@@ -202,8 +203,15 @@ final class BssSection(name: String, alignment: Int)
   * This is the input of every writer. It knows nothing about a concrete file
   * format: names, flags and relocation codes are supplied by the caller or
   * derived by the writer from [[SectionKind]].
+  *
+  * It does know the architecture it describes, because that property is not a
+  * choice of the writer: the bytes, the instruction encoding and the numbering
+  * of the relocation kinds are all fixed once the code has been emitted. A
+  * file holding [[com.huawei.excelsior.objfile.elf.Amd64Relocation]] cannot be
+  * written for [[Arch.ARM64]] whatever the caller asks for, so the writer
+  * checks the architecture instead of being told one and trusting it.
   */
-class ObjectFile {
+class ObjectFile(val arch: Arch) {
 
   private val sections = mutable.ArrayBuffer.empty[Section]
   private val symbols = mutable.ArrayBuffer.empty[Symbol]

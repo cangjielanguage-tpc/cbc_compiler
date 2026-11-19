@@ -12,7 +12,7 @@ import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.fixups.{Relocation as AsmRelocation, RelocationKind}
 import com.huawei.excelsior.jet.assembler.{Label, Segment, Symbol as AsmSymbol}
 import com.huawei.excelsior.objfile.*
-import com.huawei.excelsior.objfile.elf.Amd64Relocation
+import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Elf64Relocation}
 
 import java.util.IdentityHashMap
 import scala.collection.mutable
@@ -141,7 +141,7 @@ final class SegmentAdapter(arch: Arch) {
     * turned into a [[Relocation]].
     */
   private case class Resolved(position: Int,
-                              kind: Amd64Relocation,
+                              kind: Elf64Relocation,
                               baked: Long,
                               target: AsmSymbol)
 
@@ -222,10 +222,12 @@ final class SegmentAdapter(arch: Arch) {
     if (declared > 0) declared else 1
   }
 
-  private def mapKind(kind: RelocationKind): Amd64Relocation = {
+  private def mapKind(kind: RelocationKind): Elf64Relocation = {
     arch match {
       case Arch.AMD64 => amd64Kind(kind)
-      case other      => throw new IllegalArgumentException(s"unsupported architecture: $other")
+      case other =>
+        throw new IllegalArgumentException(
+          s"the adapter does not translate fixups for $other yet; only AMD64 is implemented")
     }
   }
 

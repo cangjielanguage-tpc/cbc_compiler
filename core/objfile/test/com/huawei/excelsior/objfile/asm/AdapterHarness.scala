@@ -47,7 +47,7 @@ object AdapterHarness {
   }
 
   def minimalUnit(): ObjectFile = {
-    val file = new ObjectFile
+    val file = new ObjectFile(Arch.AMD64)
     val adapter = new SegmentAdapter(Arch.AMD64)
 
     // .text: the def_table, then the two bodies, each padded to 16 bytes with
