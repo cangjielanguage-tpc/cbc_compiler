@@ -179,7 +179,7 @@ object Build {
     )
 
   lazy val tests = (project in (projectRoot / "target/tests"))
-    .aggregate(assembler, commonJavaLib, commonRtCompiler, compilerCommon, opt, cbcAsm)
+    .aggregate(assembler, commonJavaLib, commonRtCompiler, compilerCommon, opt, cbcAsm, objfile)
 
   private def compilerAssemblySettings(alwaysExcludeScalaStdLib: Boolean = false, keepTasty: Boolean = false) =
     Def.settings(
@@ -336,6 +336,11 @@ object Build {
 
   lazy val assembler = (project in file("core/assembler"))
     .dependsOn(xscalaVMDependent, commonJavaLib)
+    .settings(commonSourceTestLayout, commonTestSettings)
+    .disablePlugins(JUnitXmlReportPlugin)
+
+  lazy val objfile = (project in file("core/objfile"))
+    .dependsOn(assembler, xscalaVMDependent, commonJavaLib)
     .settings(commonSourceTestLayout, commonTestSettings)
     .disablePlugins(JUnitXmlReportPlugin)
 
