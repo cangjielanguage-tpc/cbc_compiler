@@ -12,7 +12,7 @@ import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.fixups.{Relocation as AsmRelocation, RelocationKind}
 import com.huawei.excelsior.jet.assembler.{Label, Segment, Symbol as AsmSymbol}
 import com.huawei.excelsior.objfile.*
-import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Elf64Relocation}
+import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Arm64Relocation, Elf64Relocation}
 
 import java.util.IdentityHashMap
 import scala.collection.mutable
@@ -150,13 +150,45 @@ final class SegmentAdapter(arch: Arch) {
     })
 
     val result = for ((position, kind, target) <- sent) yield {
-      val mapped = mapKind(kind)
+      val mapped = mapKind(segment, kind, position)
+      Resolved(position, mapped, readAddend(segment, kind, position), target)
+    }
+    result.toIndexedSeq
+  }
+
+  /** Reads the addend the assembler baked into the bytes, and clears it.
+    *
+    * Most kinds store their addend in a whole field of [[kind]]'s width, so
+    * the value is read and the field zeroed. The arm64 instruction kinds are
+    * different in both respects: their [[RelocationKind]] carries no width
+    * ([[Width.WNONE]], which [[Segment.getSigned]] rejects), and their field
+    * is an instruction word whose immediate is already zero -- the addend
+    * lives in the RELA entry alone. Clearing that word would destroy the
+    * opcode and the register operands, so it is left untouched.
+    */
+  private def readAddend(segment: Segment, kind: RelocationKind, position: Int): Long = {
+    if (isInstructionRelocation(kind)) {
+      // The instruction word must stay intact; only its immediate is an addend,
+      // and the assembler always emits that as zero.
+      0L
+    } else {
       val baked = segment.getSigned(kind.width, position)
       // RELA keeps the addend out of band, so the field itself must read zero.
       segment.setSigned(kind.width, position, 0)
-      Resolved(position, mapped, baked, target)
+      baked
     }
-    result.toIndexedSeq
+  }
+
+  /** Tells whether [[kind]] patches an instruction immediate rather than a
+    * field of its own width.
+    */
+  private def isInstructionRelocation(kind: RelocationKind): Boolean = {
+    import RelocationKind.*
+
+    kind match {
+      case ARM64_B_BL_IMM | ARM64_ADRP_IMM | ARM64_ADD_IMM_LO12 => true
+      case _ => false
+    }
   }
 
   private def defer(section: Section, resolved: IndexedSeq[Resolved]): Unit = {
@@ -216,12 +248,13 @@ final class SegmentAdapter(arch: Arch) {
     if (declared > 0) declared else 1
   }
 
-  private def mapKind(kind: RelocationKind): Elf64Relocation = {
+  private def mapKind(segment: Segment, kind: RelocationKind, position: Int): Elf64Relocation = {
     arch match {
       case Arch.AMD64 => amd64Kind(kind)
+      case Arch.ARM64 => arm64Kind(segment, kind, position)
       case other =>
         throw new IllegalArgumentException(
-          s"the adapter does not translate fixups for $other yet; only AMD64 is implemented")
+          s"the adapter does not translate fixups for $other yet; only AMD64 and ARM64 are implemented")
     }
   }
 
@@ -235,6 +268,29 @@ final class SegmentAdapter(arch: Arch) {
       case OFFS32      => Amd64Relocation.R_X86_64_PC32
       case other =>
         throw new IllegalArgumentException(s"unsupported relocation kind for amd64: $other")
+    }
+  }
+
+  /** Translates an arm64 fixup kind.
+    *
+    * The branch kinds need the instruction word: [[RelocationKind.ARM64_B_BL_IMM]]
+    * covers both `b` and `bl`, which the ABI distinguishes only by bit 31 of the
+    * encoding (`R_AARCH64_JUMP26` versus `R_AARCH64_CALL26`). The two cannot be
+    * told apart from [[RelocationKind]] alone, so the word is decoded here.
+    */
+  private def arm64Kind(segment: Segment, kind: RelocationKind, position: Int): Arm64Relocation = {
+    import RelocationKind.*
+
+    kind match {
+      case ARM64_B_BL_IMM =>
+        // Bit 31 of the word is the `link` bit: 1 for `bl`, 0 for `b`.
+        val word = segment.getW32(position)
+        if ((word & 0x80000000) != 0) Arm64Relocation.R_AARCH64_CALL26
+        else Arm64Relocation.R_AARCH64_JUMP26
+      case ARM64_ADRP_IMM     => Arm64Relocation.R_AARCH64_ADR_PREL_PG_HI21
+      case ARM64_ADD_IMM_LO12  => Arm64Relocation.R_AARCH64_ADD_ABS_LO12_NC
+      case other =>
+        throw new IllegalArgumentException(s"unsupported relocation kind for arm64: $other")
     }
   }
 }

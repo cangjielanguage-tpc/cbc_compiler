@@ -103,7 +103,7 @@ object WriterHarness {
     text.defineSymbolAt(add, addOff)
     text.defineSymbolAt(sub, subOff)
 
-    // .bss: the three interpreter-filled tables.
+    // .bss: the four interpreter-filled tables.
     val bss = file.bssSection(".bss", 8)
     val funcTable = new Symbol("func_table")
     bss.defineSymbol(funcTable)
@@ -113,6 +113,9 @@ object WriterHarness {
     bss.reserve(16)
     val gvTable = new Symbol("gv_table")
     bss.defineSymbol(gvTable)
+    bss.reserve(8)
+    val typeTable = new Symbol("type_table")
+    bss.defineSymbol(typeTable)
     bss.reserve(8)
 
     // .init: the register call, no ret and no alignment.
@@ -132,17 +135,18 @@ object WriterHarness {
 
     val runtime = file.symbol("cj_register_unit", Binding.Global)
 
-    // .cjinit_info: seven int32 fields, then the unit name inline.
+    // .cjinit_info: nine int32 fields, then the unit name inline.
     val desc = file.section(".cjinit_info", SectionKind.RData, 4)
-    val descSym = new Symbol("desc", Binding.Local, SymbolType.Object, size = 44)
+    val descSym = new Symbol("desc", Binding.Local, SymbolType.Object, size = 48)
     val name = new Symbol("name", Binding.Local)
     desc.defineSymbolAt(descSym, 0)
     // Field 0 is the name offset: the name lives in this same section, so the
     // assembler resolves `name - desc` to a constant and emits no relocation.
-    desc.putBytes(le32(28))
-    desc.putZeroes(16)
+    desc.putBytes(le32(36))
+    desc.putZeroes(20)
     desc.putBytes(le32(2)) // N, informational
     desc.putBytes(le32(1)) // M, informational
+    desc.putBytes(le32(1)) // T, informational
     desc.defineSymbol(name)
     desc.putBytes("01-minimal-unit\u0000".getBytes("UTF-8"))
 
@@ -156,7 +160,8 @@ object WriterHarness {
       case _ => Amd64Relocation.R_X86_64_PC32
     }
 
-    val fields = Seq((4, defTable), (8, funcTable), (12, fuhTable), (16, gvTable))
+    val fields = Seq((4, defTable), (8, funcTable), (12, fuhTable), (16, gvTable),
+      (20, typeTable))
     for ((offset, target) <- fields) {
       desc.reloc(offset, pcRel, BySymbol(target), offset)
     }
