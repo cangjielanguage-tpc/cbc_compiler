@@ -118,26 +118,39 @@ object WriterHarness {
     bss.defineSymbol(typeTable)
     bss.reserve(8)
 
-    // .init: the register call, no ret and no alignment.
-    val init = file.section(".init", SectionKind.Text, 1)
+    // .text continues with the init stub: an ordinary function, ret included.
     val initBody = arch match {
-      // adrp x0, desc ; add x0, x0, :lo12:desc ; bl cj_register_unit
-      case Arch.ARM64 => le32(0x90000000) ++ le32(0x91000000) ++ le32(0x94000000)
+      // adrp x0, desc ; add x0, x0, :lo12:desc ; bl cj_register_unit ; ret
+      case Arch.ARM64 =>
+        le32(0x90000000) ++ le32(0x91000000) ++ le32(0x94000000) ++ le32(0xd65f03c0)
       case _ => Array[Byte](
         0x48, 0x8d.toByte, 0x3d, 0, 0, 0, 0, // lea desc(%rip), %rdi
-        0xe8.toByte, 0, 0, 0, 0              // call cj_register_unit@PLT
+        0xe8.toByte, 0, 0, 0, 0,             // call cj_register_unit@PLT
+        0xc3.toByte                          // ret
       )
     }
+    // `as` puts `.p2align 4` before the stub, so it starts on a 16-byte
+    // boundary; the padding goes in before the symbol is defined.
+    text.align(16)
+    val initOffset = text.length
     val initSym = new Symbol("cj_unit_init", Binding.Global, SymbolType.Func,
       size = initBody.length)
-    init.defineSymbol(initSym)
-    init.putBytes(initBody)
+    text.defineSymbolAt(initSym, initOffset)
+    text.putBytes(initBody)
+
+    // .init_array: one pointer to the stub, which is what the loader walks.
+    val initArray = file.section(".init_array", SectionKind.InitArray, 8)
+    initArray.putZeroes(8)
 
     val runtime = file.symbol("cj_register_unit", Binding.Global)
 
     // .cjinit_info: nine int32 fields, then the unit name inline.
     val desc = file.section(".cjinit_info", SectionKind.RData, 4)
-    val descSym = new Symbol("desc", Binding.Local, SymbolType.Object, size = 48)
+    // The name is inlined behind the fields, and `.size desc, .-desc` covers
+    // it, so the symbol spans the whole descriptor including the name.
+    val descName = "01-minimal-unit\u0000"
+    val descSym = new Symbol("desc", Binding.Local, SymbolType.Object,
+      size = 36 + descName.getBytes("UTF-8").length.toLong)
     val name = new Symbol("name", Binding.Local)
     desc.defineSymbolAt(descSym, 0)
     // Field 0 is the name offset: the name lives in this same section, so the
@@ -148,7 +161,7 @@ object WriterHarness {
     desc.putBytes(le32(1)) // M, informational
     desc.putBytes(le32(1)) // T, informational
     desc.defineSymbol(name)
-    desc.putBytes("01-minimal-unit\u0000".getBytes("UTF-8"))
+    desc.putBytes(descName.getBytes("UTF-8"))
 
     // Each field stores target - desc. A PC32 relocation computes S + A - P,
     // and P is the field's own address (desc + fieldOffset), so the addend has
@@ -166,17 +179,27 @@ object WriterHarness {
       desc.reloc(offset, pcRel, BySymbol(target), offset)
     }
 
+    val initStart = initOffset.toInt
     arch match {
       case Arch.ARM64 =>
         // The page and page-offset halves of `desc`; the call is a direct
         // branch, so its addend is zero like `as` leaves it.
-        init.reloc(0, Arm64Relocation.R_AARCH64_ADR_PREL_PG_HI21, BySymbol(descSym), 0)
-        init.reloc(4, Arm64Relocation.R_AARCH64_ADD_ABS_LO12_NC, BySymbol(descSym), 0)
-        init.reloc(8, Arm64Relocation.R_AARCH64_CALL26, BySymbol(runtime), 0)
+        text.reloc(initStart, Arm64Relocation.R_AARCH64_ADR_PREL_PG_HI21, BySymbol(descSym), 0)
+        text.reloc(initStart + 4, Arm64Relocation.R_AARCH64_ADD_ABS_LO12_NC, BySymbol(descSym), 0)
+        text.reloc(initStart + 8, Arm64Relocation.R_AARCH64_CALL26, BySymbol(runtime), 0)
       case _ =>
-        init.reloc(3, Amd64Relocation.R_X86_64_PC32, BySymbol(descSym), -4)
-        init.reloc(8, Amd64Relocation.R_X86_64_PLT32, BySymbol(runtime), -4)
+        text.reloc(initStart + 3, Amd64Relocation.R_X86_64_PC32, BySymbol(descSym), -4)
+        text.reloc(initStart + 8, Amd64Relocation.R_X86_64_PLT32, BySymbol(runtime), -4)
     }
+
+    // The table entry is an absolute pointer to the stub. Absolute, not
+    // PC-relative: the loader reads the value as an address, so R_X86_64_64 /
+    // R_AARCH64_ABS64 is the only encoding that works.
+    val abs64 = arch match {
+      case Arch.ARM64 => Arm64Relocation.R_AARCH64_ABS64
+      case _ => Amd64Relocation.R_X86_64_64
+    }
+    initArray.reloc(0, abs64, BySymbol(initSym), 0)
 
     file
   }

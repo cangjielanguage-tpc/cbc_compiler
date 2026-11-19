@@ -39,16 +39,11 @@ object AdapterHarness {
     override def toString = s"NamedSymbol($name)"
   }
 
-  private def segmentOf(action: Assembler => Unit): Segment = {
-    val asm = new Assembler(Feature.SHORTJUMPS)
-    asm.setUp()
-    action(asm)
-    asm.tearDown()
-  }
-
   def minimalUnit(): ObjectFile = {
     val file = new ObjectFile(Arch.AMD64)
     val adapter = new SegmentAdapter(Arch.AMD64)
+    val initTarget = new NamedSymbol("desc-info")
+    val runtimeSymbol = new NamedSymbol("cj_register_unit")
 
     // .text: the def_table, then the two bodies, each padded to 16 bytes with
     // NOPs. CodeAlignment is a variable-size fixup, so the label positions are
@@ -67,6 +62,13 @@ object AdapterHarness {
     asm.mov(RAX, RDI)
     asm.sub(RAX, RSI)
     asm.ret()
+    // The init stub is an ordinary function: alignment and a ret of its own,
+    // so it lives here rather than in a linker-provided fragment.
+    asm.alignCode(16)
+    val initLabel = asm.newBoundLabel
+    asm.lea(RDI, M(initTarget))
+    asm.call(runtimeSymbol)
+    asm.ret()
     asm.freeze()
 
     val codeSegment = asm.tearDown()
@@ -80,7 +82,8 @@ object AdapterHarness {
     val descSym = new Symbol("desc", Binding.Local, SymbolType.Object, size = 48)
 
     val text = adapter.addContent(file, ".text", SectionKind.Text, codeSegment)
-    text.defineSymbolAt(new Symbol("def_table"), tableLabel.position)
+    val defTableSymbol = new Symbol("def_table")
+    text.defineSymbolAt(defTableSymbol, tableLabel.position)
     text.defineSymbolAt(addSym, addLabel.position)
     text.defineSymbolAt(subSym, subLabel.position)
 
@@ -98,18 +101,18 @@ object AdapterHarness {
     bss.defineSymbolAt(gvTable, 32)
     bss.defineSymbolAt(typeTable, 40)
 
-    // .init: lea desc(%rip), %rdi ; call cj_register_unit@PLT. No ret and no
-    // alignment, because this is a fragment of the linker's _init.
-    val initTarget = new NamedSymbol("desc-info")
-    val runtimeSymbol = new NamedSymbol("cj_register_unit")
-    val initSegment = segmentOf { asm =>
-      asm.lea(RDI, M(initTarget))
-      asm.call(runtimeSymbol)
-    }
-    val initSize = initSegment.length
-    val init = adapter.addContent(file, ".init", SectionKind.Text, initSegment)
-    val initSym = new Symbol("cj_unit_init", Binding.Global, SymbolType.Func, size = initSize)
-    init.defineSymbolAt(initSym, 0)
+    // The stub's fixups came out of the same capture as the rest of .text.
+    val initSym = new Symbol("cj_unit_init", Binding.Global, SymbolType.Func,
+      size = codeSegment.length - initLabel.position)
+    text.defineSymbolAt(initSym, initLabel.position)
+
+    // .init_array: one pointer to the stub. Absolute, because the loader reads
+    // the entry as an address rather than computing an offset from it.
+    val initArraySegment = new Segment
+    initArraySegment.alignStart(8)
+    initArraySegment.putZeroes(8)
+    val initArray = adapter.addContent(file, ".init_array", SectionKind.InitArray, initArraySegment)
+    initArray.reloc(0, Amd64Relocation.R_X86_64_64, BySymbol(initSym), 0)
 
     // .cjinit_info: 32-bit offsets from the descriptor, then the name inline.
     val infoSegment = new Segment
@@ -129,14 +132,15 @@ object AdapterHarness {
     val info = adapter.addContent(file, ".cjinit_info", SectionKind.RData, infoSegment)
     info.defineSymbolAt(descSym, 0)
     info.defineSymbolAt(new Symbol("name"), 36)
-    info.reloc(4, Amd64Relocation.R_X86_64_PC32, BySymbol(text.definedSymbols.head), 4)
+    info.reloc(4, Amd64Relocation.R_X86_64_PC32, BySymbol(defTableSymbol), 4)
     info.reloc(8, Amd64Relocation.R_X86_64_PC32, BySymbol(funcTable), 8)
     info.reloc(12, Amd64Relocation.R_X86_64_PC32, BySymbol(fuhTable), 12)
     info.reloc(16, Amd64Relocation.R_X86_64_PC32, BySymbol(gvTable), 16)
     info.reloc(20, Amd64Relocation.R_X86_64_PC32, BySymbol(typeTable), 20)
 
-    // .init was added before .cjinit_info but refers into it, which is exactly
-    // why resolution waits for an explicit finish.
+    // .text refers into .cjinit_info, which is added after it, so add-order and
+    // reference-order genuinely differ. That is why resolution waits for an
+    // explicit finish.
     adapter.finish()
     file
   }
@@ -156,6 +160,8 @@ object AdapterHarness {
 
     val file = new ObjectFile(Arch.ARM64)
     val adapter = new SegmentAdapter(Arch.ARM64)
+    val initTarget = new NamedSymbol("desc-info")
+    val runtimeSymbol = new NamedSymbol("cj_register_unit")
 
     // .text: def_table, then add and sub, each padded to 16 bytes with NOPs.
     val asm = new Arm64Assembler
@@ -171,6 +177,13 @@ object AdapterHarness {
     val subLabel = asm.newBoundLabel
     asm.sub(W0, W0, Arg.R(W1, ShiftMode.LSL, 0))
     asm.ret()
+    // The init stub is an ordinary function: alignment and a ret of its own,
+    // so it lives here rather than in a linker-provided fragment.
+    asm.alignCode(16)
+    val initLabel = asm.newBoundLabel
+    asm.adr(X0, initTarget)
+    asm.bl(runtimeSymbol)
+    asm.ret()
     asm.freeze()
 
     val codeSegment = asm.tearDown()
@@ -184,7 +197,8 @@ object AdapterHarness {
     val descSym = new Symbol("desc", Binding.Local, SymbolType.Object, size = 48)
 
     val text = adapter.addContent(file, ".text", SectionKind.Text, codeSegment)
-    text.defineSymbolAt(new Symbol("def_table"), tableLabel.position)
+    val defTableSymbol = new Symbol("def_table")
+    text.defineSymbolAt(defTableSymbol, tableLabel.position)
     text.defineSymbolAt(addSym, addLabel.position)
     text.defineSymbolAt(subSym, subLabel.position)
 
@@ -202,17 +216,19 @@ object AdapterHarness {
     bss.defineSymbolAt(gvTable, 32)
     bss.defineSymbolAt(typeTable, 40)
 
-    // .init: adrp x0, desc ; add x0, x0, :lo12:desc ; bl cj_register_unit.
-    val initTarget = new NamedSymbol("desc-info")
-    val runtimeSymbol = new NamedSymbol("cj_register_unit")
-    val initSegment = segmentOfArm64 { asm =>
-      asm.adr(X0, initTarget)
-      asm.bl(runtimeSymbol)
-    }
-    val initSize = initSegment.length
-    val init = adapter.addContent(file, ".init", SectionKind.Text, initSegment)
-    val initSym = new Symbol("cj_unit_init", Binding.Global, SymbolType.Func, size = initSize)
-    init.defineSymbolAt(initSym, 0)
+    // The stub's fixups came out of the same capture as the rest of .text.
+    val initSym = new Symbol("cj_unit_init", Binding.Global, SymbolType.Func,
+      size = codeSegment.length - initLabel.position)
+    text.defineSymbolAt(initSym, initLabel.position)
+
+    // .init_array: one pointer to the stub. Absolute, because the loader reads
+    // the entry as an address rather than computing an offset from it.
+    val initArraySegment = new Segment
+    initArraySegment.alignStart(8)
+    initArraySegment.putZeroes(8)
+    val initArray = adapter.addContent(file, ".init_array", SectionKind.InitArray,
+      initArraySegment)
+    initArray.reloc(0, Arm64Relocation.R_AARCH64_ABS64, BySymbol(initSym), 0)
 
     // .cjinit_info: 32-bit offsets from the descriptor, then the name inline.
     val infoSegment = new Segment
@@ -230,7 +246,7 @@ object AdapterHarness {
     val info = adapter.addContent(file, ".cjinit_info", SectionKind.RData, infoSegment)
     info.defineSymbolAt(descSym, 0)
     info.defineSymbolAt(new Symbol("name"), 36)
-    info.reloc(4, Arm64Relocation.R_AARCH64_PREL32, BySymbol(text.definedSymbols.head), 4)
+    info.reloc(4, Arm64Relocation.R_AARCH64_PREL32, BySymbol(defTableSymbol), 4)
     info.reloc(8, Arm64Relocation.R_AARCH64_PREL32, BySymbol(funcTable), 8)
     info.reloc(12, Arm64Relocation.R_AARCH64_PREL32, BySymbol(fuhTable), 12)
     info.reloc(16, Arm64Relocation.R_AARCH64_PREL32, BySymbol(gvTable), 16)
@@ -238,15 +254,6 @@ object AdapterHarness {
 
     adapter.finish()
     file
-  }
-
-  private def segmentOfArm64(
-      action: com.huawei.excelsior.jet.assembler.arm64.Assembler => Unit)
-      : Segment = {
-    val asm = new com.huawei.excelsior.jet.assembler.arm64.Assembler
-    asm.setUp()
-    action(asm)
-    asm.tearDown()
   }
 
   def main(args: Array[String]): Unit = {
