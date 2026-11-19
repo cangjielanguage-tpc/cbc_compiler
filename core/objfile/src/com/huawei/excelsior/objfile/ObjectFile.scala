@@ -25,8 +25,13 @@ trait RelocationKind
 
 /** Semantic class of a section. The writer derives per-format names and flags,
   * unless the caller supplied an explicit name through [[Section.name]].
+  *
+  * [[InitArray]] is a table of pointers the loader walks after mapping the
+  * image, each one to a function that performs some part of the unit's
+  * initialisation. The section holds no code of its own: the functions it
+  * points at live in [[Text]].
   */
-enum SectionKind { case Text, Data, RData, Bss }
+enum SectionKind { case Text, Data, RData, Bss, InitArray }
 
 /** ELF-style symbol binding. */
 enum Binding { case Local, Global }

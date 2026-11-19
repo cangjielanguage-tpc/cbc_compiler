@@ -33,6 +33,7 @@ class Elf64WriterSuite extends AnyFunSuite {
   private val SHT_SYMTAB = 2
   private val SHT_STRTAB = 3
   private val SHT_RELA = 4
+  private val SHT_INIT_ARRAY = 14
 
   private val SHF_WRITE = 0x1L
   private val SHF_ALLOC = 0x2L
@@ -155,6 +156,24 @@ class Elf64WriterSuite extends AnyFunSuite {
     file.section(".rodata", SectionKind.RData, 4).putZeroes(4)
 
     assert(emit(file).section(".rodata").flags == SHF_ALLOC)
+  }
+
+  test("init array sections are typed so the loader walks them") {
+    for (arch <- Seq(Arch.AMD64, Arch.ARM64)) {
+      val file = new ObjectFile(arch)
+      val initArray = file.section(".init_array", SectionKind.InitArray, 8)
+      initArray.putZeroes(arch.addressSize)
+
+      val section = emit(file).section(".init_array")
+
+      // The type is what makes the loader call the entry; the same bytes in a
+      // PROGBITS section would be inert, so this assertion is the whole point.
+      assert(section.shType == SHT_INIT_ARRAY, s"$arch: init_array must be SHT_INIT_ARRAY")
+      assert(section.flags == (SHF_ALLOC | SHF_WRITE), s"$arch: init_array must be writable")
+      assert(section.entsize == arch.addressSize,
+        s"$arch: an entry is a pointer, so sh_entsize is the address size")
+      assert(section.size == arch.addressSize)
+    }
   }
 
   test("e_shstrndx points at the section name table") {

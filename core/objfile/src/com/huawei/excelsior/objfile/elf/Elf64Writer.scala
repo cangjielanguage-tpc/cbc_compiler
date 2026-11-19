@@ -54,6 +54,7 @@ object Elf64Writer {
   private val SHT_STRTAB = 3
   private val SHT_RELA = 4
   private val SHT_NOBITS = 8
+  private val SHT_INIT_ARRAY = 14
 
   private val SHF_WRITE = 0x1L
   private val SHF_ALLOC = 0x2L
@@ -376,13 +377,13 @@ object Elf64Writer {
         for (s <- inputSections) yield {
           OutSection(
             name = s.name,
-            shType = if (s.isBss) SHT_NOBITS else SHT_PROGBITS,
+            shType = typeOf(s),
             flags = flagsOf(s),
             alignment = s.alignment,
             size = s.length,
             link = 0,
             info = 0,
-            entsize = 0,
+            entsize = entSizeOf(s),
             emit = out => s.writeContentTo(out)
           )
         }
@@ -480,10 +481,33 @@ object Elf64Writer {
     }
 
     private def flagsOf(s: Section): Long = s.kind match {
-      case SectionKind.Text  => SHF_ALLOC | SHF_EXECINSTR
-      case SectionKind.Data  => SHF_ALLOC | SHF_WRITE
-      case SectionKind.RData => SHF_ALLOC
-      case SectionKind.Bss   => SHF_ALLOC | SHF_WRITE
+      case SectionKind.Text      => SHF_ALLOC | SHF_EXECINSTR
+      case SectionKind.Data      => SHF_ALLOC | SHF_WRITE
+      case SectionKind.RData     => SHF_ALLOC
+      case SectionKind.Bss       => SHF_ALLOC | SHF_WRITE
+      case SectionKind.InitArray => SHF_ALLOC | SHF_WRITE
+    }
+
+    /** Section type, which for most kinds is just `SHT_PROGBITS`.
+      *
+      * [[SectionKind.InitArray]] is the exception: the loader finds the table by
+      * its type, not by its name, so `SHT_INIT_ARRAY` is what makes it walk the
+      * entries. A writable PROGBITS section with the same bytes would be inert.
+      */
+    private def typeOf(s: Section): Int = s.kind match {
+      case SectionKind.Bss       => SHT_NOBITS
+      case SectionKind.InitArray => SHT_INIT_ARRAY
+      case _                     => SHT_PROGBITS
+    }
+
+    /** Entry size for table sections, zero for everything else.
+      *
+      * `SHT_INIT_ARRAY` entries are pointers, so `sh_entsize` is the target's
+      * address size.
+      */
+    private def entSizeOf(s: Section): Long = s.kind match {
+      case SectionKind.InitArray => file.arch.addressSize.toLong
+      case _                     => 0L
     }
   }
 }
