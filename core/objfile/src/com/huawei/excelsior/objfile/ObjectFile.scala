@@ -112,8 +112,14 @@ sealed abstract class Section(val name: String, val kind: SectionKind, val align
 
   protected final def setLength(value: Long): Unit = reservedLength = value
 
-  def defineSymbol(symbol: Symbol): Symbol = {
-    symbol.define(this, length)
+  def defineSymbol(symbol: Symbol): Symbol = defineSymbolAt(symbol, length)
+
+  /** Defines `symbol` at an explicit offset, for callers that learned the
+    * offset before the content was appended (label positions, resolved
+    * intra-section fixups).
+    */
+  def defineSymbolAt(symbol: Symbol, value: Long): Symbol = {
+    symbol.define(this, value)
     symbols += symbol
     symbol
   }
