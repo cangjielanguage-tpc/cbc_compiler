@@ -28,14 +28,14 @@ import scala.collection.mutable
   *
   * Sections are added in the order they must appear in the file, and
   * relocations are resolved by [[finish]] once every segment has been added.
-  * The two orders differ in practice: the unit descriptor lives in
-  * `.cjinit_info`, which follows `.init`, yet `.init` is what refers to it.
+  * The two orders differ in practice: a section describes data that lives in a
+  * section defined later, which is why targets cannot be resolved up front.
   *
   * {{{
   *   val adapter = new SegmentAdapter(Arch.AMD64)
   *   adapter.addContent(file, ".text", SectionKind.Text, codeSegment)
-  *   adapter.addContent(file, ".init", SectionKind.Text, initSegment)
-  *   adapter.addContent(file, ".cjinit_info", SectionKind.RData, infoSegment)
+  *   adapter.addContent(file, ".rodata", SectionKind.RData, tableSegment)
+  *   adapter.addContent(file, ".data", SectionKind.Data, dataSegment)
   *   adapter.finish()
   * }}}
   *
