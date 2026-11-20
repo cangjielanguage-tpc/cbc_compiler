@@ -10,18 +10,18 @@
 @field_ref bfr = default:Bar@ref b default:Bar@ref
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type aot:Foo
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
   @super std.core:Object@aref
 
   @field x I64
-    @flags PUBLIC AOT
+    @flags PUBLIC CJN_AOT
   @end
   @field y I64
-    @flags PUBLIC AOT
+    @flags PUBLIC CJN_AOT
   @end
 @end
 

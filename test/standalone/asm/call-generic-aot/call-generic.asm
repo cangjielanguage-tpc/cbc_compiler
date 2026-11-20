@@ -4,11 +4,11 @@
 @aot_deps "aot"
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type aot:Foo
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
   @super std.core:Object@aref
   @type_vars 1
 

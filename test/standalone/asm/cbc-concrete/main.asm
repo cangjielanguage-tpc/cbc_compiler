@@ -5,7 +5,7 @@
 @main_type "default"
 
 @type std.core:Object
-  @flags AOT
+  @flags CJN_AOT
 @end
 
 @type default:Foo

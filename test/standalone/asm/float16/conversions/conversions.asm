@@ -11,7 +11,7 @@
 
 @type default
   @method isAmd64()U64
-    @flags FOREIGN AOT
+    @flags FOREIGN CJN_AOT
     @link "is_amd64"
   @end
   @method main()I64

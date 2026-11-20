@@ -3,7 +3,7 @@
 @field_ref index_ref_0 = [U8, I64] 1 I64
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type default:MyOption

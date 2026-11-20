@@ -4,11 +4,11 @@
 @aot_deps "aot"
 
 @type std.core:Object
-  @flags AOT
+  @flags CJN_AOT
 @end
 
 @type aot:I
-  @flags AOT INTERFACE
+  @flags CJN_AOT INTERFACE
   @method foo()I64
     @flags VIRTUAL ABSTRACT
   @end

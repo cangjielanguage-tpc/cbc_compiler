@@ -5,7 +5,7 @@
 
 @aot.direct printlnLnk = "_CNat7printlnHl"
 
-@method_ref println = std.core@aref println(I64)Unit [SRET, AOT] #printlnLnk
+@method_ref println = std.core@aref println(I64)Unit [SRET, CJN_AOT] #printlnLnk
 
 @type default
 

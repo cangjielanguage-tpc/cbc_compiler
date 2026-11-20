@@ -202,7 +202,7 @@ object CbcFileEncoderAdapter {
       buildFlags(builder)
 
       val (methods, fields) = if (!t.isCHIRDef) {
-        builder.addFlag(TypeFlag.AOT)
+        builder.addFlag(TypeFlag.CJN_AOT)
         (t.getDeclaredMethods.filter(m => isVirtual(m)),
           t.getDeclaredFields.filter(f => !f.isStatic))
       } else {
@@ -304,7 +304,7 @@ object CbcFileEncoderAdapter {
 
       if (method.getCHIRDef.isEmpty) {
         //fixme: assert virtual
-        builder.addFlag(MethodFlag.AOT)
+        builder.addFlag(MethodFlag.CJN_AOT)
         builder.setLinkageName(method.getExportedName.toString)
       } else {
         if (method.isPackageInit)        builder.addFlag(MethodFlag.PKG_INIT)
@@ -373,7 +373,7 @@ object CbcFileEncoderAdapter {
       buildFlags(builder)
 
       if (field.getCHIRDef.isEmpty) {
-        builder.addFlag(FieldFlag.AOT)
+        builder.addFlag(FieldFlag.CJN_AOT)
       }
     }
 

@@ -8,7 +8,7 @@
 @field_ref index_ref_1 = [I64, I32] 1 I32
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type default:Foo

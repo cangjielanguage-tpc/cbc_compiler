@@ -9,11 +9,11 @@
 @method_ref invoke = aot@aref invoke(aot:Foo[%%0]@aref, %%0)Void (%0) #invokeLnk
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type aot:Foo
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
   @super std.core:Object@aref
   @type_vars 1
 
@@ -22,7 +22,7 @@
   @end
 
   @method run(%0)I32
-    @flags AOT VIRTUAL
+    @flags CJN_AOT VIRTUAL
     @link "_CN3aot3FooIG_E3runHG_"
   @end
 
