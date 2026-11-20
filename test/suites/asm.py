@@ -59,6 +59,19 @@ class AsmTestSuite(TestSuite):
             if asm_err.getvalue().strip():
                 log_io.write(asm_err.getvalue())
 
+        # cbc-asm writes <name>.o next to <name>.cbc when the unit marks
+        # @acode methods. Linking it into lib<name>.so is what makes the
+        # engine find it: the dylib path variable covers this directory, so
+        # @foreign_libs "<name>" in the .asm resolves to it.
+        if res == 0 and (wdir / f"{name}.o").is_file():
+            link_err = io.StringIO()
+            res = await run_in_toolchain(
+                ["clang", "-shared", "-fPIC", "-o", f"lib{name}{DYLIB_EXT}", f"{name}.o"],
+                cwd=str(wdir), log=log_io, stderr_log=link_err, timings=self.timings)
+            log_io.write(f"\n[link {name}.o] exit {res}\n")
+            if link_err.getvalue().strip():
+                log_io.write(link_err.getvalue())
+
         log_path.write_text(log_io.getvalue())
         return 0 if res == 0 else 1
 
