@@ -334,13 +334,13 @@ object Build {
 
   lazy val copyPatchGenWrapper = taskKey[File]("Copies the patch-gen wrapper next to patch-gen.jar")
 
-  lazy val assembler = (project in file("core/assembler"))
+  lazy val objfile = (project in file("core/objfile"))
     .dependsOn(xscalaVMDependent, commonJavaLib)
     .settings(commonSourceTestLayout, commonTestSettings)
     .disablePlugins(JUnitXmlReportPlugin)
 
-  lazy val objfile = (project in file("core/objfile"))
-    .dependsOn(assembler, xscalaVMDependent, commonJavaLib)
+  lazy val assembler = (project in file("core/assembler"))
+    .dependsOn(objfile, xscalaVMDependent, commonJavaLib)
     .settings(commonSourceTestLayout, commonTestSettings)
     .disablePlugins(JUnitXmlReportPlugin)
 

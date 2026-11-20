@@ -6,7 +6,7 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.objfile.elf
+package com.huawei.excelsior.jet.assembler.cbc.objfile.elf
 
 import java.nio.{ByteBuffer, ByteOrder}
 

@@ -6,7 +6,7 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.objfile.asm
+package com.huawei.excelsior.jet.assembler.cbc.objfile
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.fixups.{Relocation as AsmRelocation, RelocationKind}

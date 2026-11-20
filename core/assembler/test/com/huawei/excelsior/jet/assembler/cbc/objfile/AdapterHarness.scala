@@ -6,7 +6,7 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.objfile.asm
+package com.huawei.excelsior.jet.assembler.cbc.objfile
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.amd64.AddrMode.M
@@ -14,6 +14,7 @@ import com.huawei.excelsior.jet.assembler.amd64.GPR.{RAX, RDI, RSI}
 import com.huawei.excelsior.jet.assembler.amd64.{Assembler, Feature}
 import com.huawei.excelsior.jet.assembler.{Segment, Symbol as AsmSymbol}
 import com.huawei.excelsior.objfile.*
+import com.huawei.excelsior.objfile.elf.*
 import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Arm64Relocation, Elf64Writer}
 
 import java.nio.file.{Files, Paths}
