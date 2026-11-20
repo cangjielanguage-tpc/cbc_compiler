@@ -8,6 +8,8 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
+import com.huawei.excelsior.common.Arch
+import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.BuiltinSignature.Nothing
 import com.huawei.excelsior.jet.assembler.cbc.CbcTypeKind.INVALID
@@ -36,7 +38,7 @@ import scala.collection.{immutable, mutable}
 /**
   * Assembler that utilizes per-line tokenization.
  */
-class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
+class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], arch: Arch) {
 
   private type LineNumber = Int
   private case class Error(msg: String, ln: LineNumber, begin: Int, end: Int)
@@ -640,13 +642,22 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
 
     private def or(a: Int, b: Int) = a | b
 
+    /** Machine code and CBC bytecode are parsed by different parsers, and the
+      * choice is made by the flag alone: a method is native iff it carries
+      * `MethodFlag.AOT`, and nothing else about the body is needed to decide.
+      * `@flags` is parsed before the body, so the flag is known by then.
+      */
+    private var aot = false
+
     override def parse(stream: TokenStream) = stream.consume() match {
       case Kw(KeywordKind.Flags) =>
         while (!stream.current.isEnd) {
           val t = stream.consume()
           t match {
             case Ident(str) => Flags.methodFlags.get(str) match {
-              case Some(f) => builder.addFlag(f)
+              case Some(f) =>
+                if (f == MethodFlag.AOT) aot = true
+                builder.addFlag(f)
               case _ =>
                 errors += stream.newError("Unexpected flag", t)
             }
@@ -691,7 +702,8 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
         builder.getCodeBuilder().setUsedNonVolFRegsMask(mask)
         Continue
       case Kw(KeywordKind.Code) =>
-        Push(CodeParser(builder.getCodeBuilder()))
+        if (aot) Push(MachineCodeParser(builder))
+        else Push(CodeParser(builder.getCodeBuilder()))
       case Kw(KeywordKind.MethodTypeName) =>
         val name = stream.parseStr()
         builder.setTypeName(name)
@@ -773,6 +785,11 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
     def get(str: String): Label = map.getOrElseUpdate(str, segment.newLabel)
   }
 
+  /** Machine code has no labels in prototype 0, so every lookup is an error. */
+  private object NoLabels extends Labels {
+    def get(str: String): Label = shouldNotReachHere("label in machine code")
+  }
+
   private class CodeParser(builder: MethodCode.Builder) extends Parser {
     private val segment = new Segment()
     private val analyzer = new LivenessAnalyzer
@@ -834,6 +851,41 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
           Continue // empty line
         case t =>
           errors += stream.newError(s"Unexpected token in type definition $t")
+          Continue
+      }
+    }
+  }
+
+  /** Parses the body of a method whose body is machine code.
+    *
+    * A sibling of [[CodeParser]] rather than a mode of it: the CBC path stays
+    * byte-for-byte unchanged (every existing test goes through it), and the two
+    * produce different artifacts -- a [[MethodCode]] versus an [[AotMethodCode]].
+    *
+    * The emitter is bound to the segment for the parser's whole life, and the
+    * segment is handed to the builder on `@end`.
+    */
+  private class MachineCodeParser(builder: CbcFileFormat.Method.Builder) extends Parser {
+    private val segment = new Segment()
+    private val emitter = MachineEmitter(arch)
+
+    emitter.setUp(segment)
+
+    override def parse(stream: TokenStream): Step = {
+      val tok = stream.consume()
+      tok match {
+        case Ident(instrName) =>
+          MachineInstructionParser.invoke(instrName, emitter, Arguments(stream, NoLabels), onError = () => {
+            errors += stream.newError(s"failed to find instruction $instrName", tok)
+          })
+          Continue
+        case Kw(KeywordKind.End) =>
+          builder.setAotSegment(segment)
+          End
+        case t: Eol =>
+          Continue // empty line
+        case t =>
+          errors += stream.newError(s"Unexpected token in machine code definition $t")
           Continue
       }
     }
@@ -1584,4 +1636,31 @@ private object InstructionParser {
 
   instr("load.type.info.obj") { (a, s) => a.loadTypeInfoObj(s.ireg, s.ireg) }
 
+}
+
+/** Machine-code counterpart of [[InstructionParser]].
+  *
+  * The registry is separate because the two parsers drive different assemblers:
+  * this one emits real machine code through [[MachineEmitter]], the other CBC
+  * bytecode. Keeping them apart is what lets the CBC path stay untouched.
+  *
+  * Prototype 0 supports return only; anything else is a clear error rather than
+  * a silent no-op.
+  */
+private object MachineInstructionParser {
+  private case class Instruction(routine: (MachineEmitter, ArgStream) => Unit)
+  private val instructions = mutable.HashMap.empty[String, Instruction]
+
+  private def instr(name: String)(routine: (MachineEmitter, ArgStream) => Unit): Unit =
+    instructions.put(name, Instruction(routine)).ensuring(_.isEmpty, s"duplicate machine instruction $name")
+
+  def invoke(name: String, emitter: MachineEmitter, args: ArgStream, onError: () => Unit): Unit = instructions.get(name) match {
+    case Some(instr) => instr.routine(emitter, args)
+    case _ => onError()
+  }
+
+  // Prototype 0: the returned value is already in IR1, so the operand is
+  // parsed and checked but not emitted.
+  instr("ret.64")  { (e, s) => s.ireg; e.ret() }
+  instr("ret.ref") { (e, s) => s.ireg; e.ret() }
 }

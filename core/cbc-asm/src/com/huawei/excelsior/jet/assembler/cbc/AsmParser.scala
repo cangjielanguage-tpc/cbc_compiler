@@ -8,8 +8,10 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
+import com.huawei.excelsior.common.Environment.TARGET_CPU_ARCH
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
 import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler
+import com.huawei.excelsior.objfile.elf.Elf64Writer
 import xscala.io.{DataOutput, stderr, stdout}
 
 import java.nio.file.{Files, Paths}
@@ -41,6 +43,9 @@ object AsmParser {
     }
     outputPath + ".cbc"
   }
+
+  /** The object file sits beside the `.cbc` and shares its base name. */
+  private def constructObjectPath(str: String): String = constructOutputPath(str).stripSuffix(".cbc") + ".o"
   
   private def run(args: Array[String]): Int = {
     if (args.isEmpty || args.head == "--help") {
@@ -55,13 +60,40 @@ object AsmParser {
 
     stdout.println(s"Assembling $inputPath")
     val lines = Files.readAllLines(inputPath)
-    val successful = NewAsmParser(builder, lines.asScala.toSeq).parse()
+    val successful = NewAsmParser(builder, lines.asScala.toSeq, TARGET_CPU_ARCH).parse()
     if (!successful) {
       return 2
     }
+    val cbcFile = builder.build()
     Using.resource(DataOutput.fromFile(constructOutputPath(inputPath.toString))) { out =>
-      CbcFileEncoder.gen(builder.build(), out)
+      CbcFileEncoder.gen(cbcFile, out)
+    }
+
+    // The two files are written by two writers, in that order, rather than by
+    // one orchestrator: the object is an addition to the `.cbc`, not a
+    // replacement, and folding them together is a later cleanup.
+    if (hasAotMethods(cbcFile)) {
+      val objectFile = CbcFileObjectWriter.write(cbcFile, packageName(inputPath), TARGET_CPU_ARCH)
+      Using.resource(DataOutput.fromFile(constructObjectPath(inputPath.toString))) { out =>
+        Elf64Writer.writeTo(objectFile, out)
+      }
     }
     0
+  }
+
+  private def hasAotMethods(file: CbcFile): Boolean = {
+    val fromTypes = file.types.exists(_.methods.exists(_.aotCode.isDefined))
+    val fromExtensions = file.extensions.exists(_.methods.exists(_.aotCode.isDefined))
+    fromTypes || fromExtensions
+  }
+
+  /** The package name the object records in its descriptor.
+    *
+    * It is the input file's base name, which is what the harness names the
+    * library after.
+    */
+  private def packageName(path: java.nio.file.Path): String = {
+    val name = path.getFileName.toString
+    if (name.endsWith(".asm")) name.stripSuffix(".asm") else name
   }
 }
