@@ -200,6 +200,8 @@ object CbcFileFormat {
     case PRIVATE   extends MethodFlag(0x3, 0x0001)
     case PROTECTED extends MethodFlag(0x3, 0x0002)
 
+    // Body is machine code emitted by us into the unit's object file.
+    case AOT          extends MethodFlag(0x0004, 0x0004)
     case FINAL        extends MethodFlag(0x0008, 0x0008)
     case FOREIGN      extends MethodFlag(0x0010, 0x0010)
     case ABSTRACT     extends MethodFlag(0x0020, 0x0020)
@@ -291,7 +293,8 @@ object CbcFileFormat {
                     sourceFullName: Option[String],
                     sourceFile: Option[String],
                     linkageName: Option[String] = None,
-                    genericParameters: Int = 0) extends Named
+                    genericParameters: Int = 0,
+                    aotCode: Option[AotMethodCode] = None) extends Named
 
   case class Field(name: String,
                    fieldType: Signature,
@@ -309,6 +312,15 @@ object CbcFileFormat {
                         mayHaveNativeCalls: Boolean,
                         stackAllocatedTypeSigs: Seq[Signature],
                         variableSizeTypes: Seq[Signature])
+
+  /** Machine code of a method whose body is compiled to native code by us,
+    * instead of CBC bytecode (`MethodCode`). The two are mutually exclusive.
+    *
+    * Immutable on purpose: the native indices of the reference metadata need a
+    * whole-file view, so they are collected upstream and passed to the
+    * constructor, never patched in afterwards.
+    */
+  case class AotMethodCode(segment: Segment)
 
   case class MethodReference(name: String,
                              refType: Signature,
@@ -386,6 +398,7 @@ object CbcFileFormat {
       def setTypeName(typeName: String): Unit
       def setSignature(signature: Signature): Unit
       def getCodeBuilder(): MethodCode.Builder
+      def setAotSegment(segment: Segment): Unit
       def addFlag(flag: MethodFlag): Unit
       def setSourceFullName(linkageName: String): Unit
       def setLinkageName(fullName: String): Unit
@@ -561,6 +574,7 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
     private var typeName: String = _
     private var signature: Signature = _
     private var codeBuilder: Option[MethodCodeBuilder] = None
+    private var aotSegment: Option[Segment] = None
     private var flags = mutable.ArrayBuffer.empty[MethodFlag]
     private var linkageName: Option[String] = None
     private var sourceFullName: Option[String] = None
@@ -584,6 +598,7 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
     }
 
     override def setLinkageName(fullName: String): Unit = this.linkageName = Some(fullName)
+    override def setAotSegment(segment: Segment): Unit = this.aotSegment = Some(segment)
     override def setSourceFullName(linkageName: String): Unit = this.sourceFullName = Some(linkageName)
     override def setSourceFile(fileName: String): Unit = this.sourceFile = Some(fileName)
     override def setGenericParamCount(n: Int): Unit = this.genericParamCount = n
@@ -597,7 +612,8 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
       sourceFullName = sourceFullName,
       sourceFile = sourceFile,
       linkageName = linkageName,
-      genericParameters = genericParamCount
+      genericParameters = genericParamCount,
+      aotCode = aotSegment.map(AotMethodCode.apply)
     )
   }
   

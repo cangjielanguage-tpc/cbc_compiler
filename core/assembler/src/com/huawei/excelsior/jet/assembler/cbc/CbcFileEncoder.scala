@@ -382,6 +382,7 @@ private enum MethodTag(val tag: Byte) {
   case SourceFile extends MethodTag(0x03)
   case LinkageName extends MethodTag(0x04)
   case GenericParameters extends MethodTag(0x05)
+  case AotCode extends MethodTag(0x06)
 }
 
 private enum FieldTag(val tag: Byte) {
@@ -906,6 +907,9 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
     if (data.genericParameters > 0) {
       output.putW8(MethodTag.GenericParameters.tag)
       output.putW8(data.genericParameters)
+    }
+    for (aotCode <- data.aotCode) {
+      output.putW8(MethodTag.AotCode.tag)
     }
     output.putW8(MethodTag.Nothing.tag)
   }
