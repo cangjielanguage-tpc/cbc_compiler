@@ -46,14 +46,6 @@ private[cbc] trait MachineEmitter {
     */
   def leaArg(symbol: Symbol, index: Int): Unit
 
-  /** Point argument register `index` at `descriptor` + the 32-bit value stored
-    * at `descriptor + offset`.
-    *
-    * This is how the stub reaches the package name, which the descriptor
-    * stores as an offset rather than a pointer.
-    */
-  def leaArgPlusField(index: Int, descriptor: Symbol, offset: Int): Unit
-
   /** Call `symbol` through the platform's inter-module call sequence. */
   def call(symbol: Symbol): Unit
 

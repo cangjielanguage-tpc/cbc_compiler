@@ -10,8 +10,8 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.amd64.GPR.{R11, RAX, RDI, RSI}
-import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler, IntelWidth}
+import com.huawei.excelsior.jet.assembler.amd64.GPR.{R11, RDI, RSI}
+import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler}
 
 /** amd64 implementation of [[MachineEmitter]].
   *
@@ -26,17 +26,6 @@ private final class Amd64MachineEmitter extends MachineEmitter {
 
   override def leaArg(symbol: Symbol, index: Int): Unit =
     gen.lea(arg(index), AddrMode.M(symbol))
-
-  /** The descriptor stores 32-bit offsets, which must be sign-extended before
-    * they can be added to an address. `RAX` is the assembler's scratch
-    * register for expressions like this.
-    */
-  override def leaArgPlusField(index: Int, descriptor: Symbol, offset: Int): Unit = {
-    val reg = arg(index)
-    gen.lea(reg, AddrMode.M(descriptor))
-    gen.movsxd(RAX, AddrMode.M(IntelWidth.DWORD, descriptor, offset))
-    gen.add(reg, RAX)
-  }
 
   override def call(symbol: Symbol): Unit = gen.call(symbol)
 

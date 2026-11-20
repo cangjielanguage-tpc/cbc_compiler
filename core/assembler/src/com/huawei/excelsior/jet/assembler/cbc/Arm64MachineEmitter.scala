@@ -10,8 +10,8 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{X0, X1, X2}
-import com.huawei.excelsior.jet.assembler.arm64.{Arg, Assembler, ShiftMode}
+import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{X0, X1}
+import com.huawei.excelsior.jet.assembler.arm64.Assembler
 
 /** arm64 implementation of [[MachineEmitter]].
   *
@@ -25,15 +25,6 @@ private final class Arm64MachineEmitter extends MachineEmitter {
   override def arch: Arch = Arch.ARM64
 
   override def leaArg(symbol: Symbol, index: Int): Unit = gen.adr(arg(index), symbol)
-
-  /** A 32-bit offset is sign-extended by `ldrsw`, then added to the descriptor
-    * with an ordinary pair add.
-    */
-  override def leaArgPlusField(index: Int, descriptor: Symbol, offset: Int): Unit = {
-    gen.adr(X2, descriptor)
-    gen.ldrsw(X2, Arg.M(X2, offset))
-    gen.add(arg(index), X2, Arg.R(X2, ShiftMode.LSL, 0))
-  }
 
   override def call(symbol: Symbol): Unit = gen.bl(symbol)
 

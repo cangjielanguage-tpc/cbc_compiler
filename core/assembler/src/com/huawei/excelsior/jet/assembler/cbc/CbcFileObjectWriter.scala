@@ -53,11 +53,10 @@ object CbcFileObjectWriter {
   private val CodeAlignment = 16
   private val AddrSize = 8
 
-  /** Prototype 0 calls `puts` where the registrar will be called, because the
-    * engine does not expose it yet. The shape of the stub is the same, so only
-    * the callee changes when it lands.
+  /** Runtime entry point the init stub hands the descriptor to. It is
+    * undefined in the object and resolved from the interpreter library.
     */
-  private val StubPrint = "puts"
+  private val Registrar = "cbc_register"
 
   /** Names of the init stub and of the descriptor it hands over. */
   private val InitStub = "cbc_init"
@@ -95,7 +94,7 @@ object CbcFileObjectWriter {
     // symbols once those are defined, since a segment can only be added to a
     // section that exists.
     private val initStubRef = new NamedSymbol(InitStub)
-    private val printfRef = new NamedSymbol(StubPrint)
+    private val registrarRef = new NamedSymbol(Registrar)
     private val descriptorRef = new NamedSymbol(DescriptorSymbol)
 
     private var defTableSymbol: Symbol = _
@@ -107,7 +106,7 @@ object CbcFileObjectWriter {
       writeBss()
       writeDescriptor()
       writeInitArray()
-      adapter.bind(printfRef, file.symbol(StubPrint, Binding.Global))
+      adapter.bind(registrarRef, file.symbol(Registrar, Binding.Global))
       adapter.finish()
       file
     }
@@ -133,12 +132,9 @@ object CbcFileObjectWriter {
 
       asm.alignCode(CodeAlignment)
       val initLabel = asm.newBoundLabel
-      // `puts(desc + desc->name)` prints the unit name straight out of the
-      // descriptor, so the stub depends on the descriptor being correct rather
-      // than on a string the writer also emitted.
-      asm.leaArgPlusField(0, descriptorRef, Descriptor.Name)
+      asm.leaArg(descriptorRef, 0)
       asm.alignStackAroundCall()
-      asm.call(printfRef)
+      asm.call(registrarRef)
       asm.ret()
       asm.freeze()
 
