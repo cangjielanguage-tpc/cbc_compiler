@@ -197,6 +197,10 @@ object CbcFileObjectWriter {
       info.putZeroes(Descriptor.Size)
       info.putBytes((packageName + "\u0000").getBytes("UTF-8"))
       info.setW32(Descriptor.Name, Descriptor.Size)
+      info.setW32(Descriptor.DefCount, defCount)
+      info.setW32(Descriptor.FuncCount, funcCount)
+      info.setW32(Descriptor.GvCount, gvCount)
+      info.setW32(Descriptor.TypeCount, typeCount)
 
       val desc = new Symbol(DescriptorSymbol, Binding.Local, SymbolType.Object, size = info.length)
       val section = adapter.addContent(file, ".cbc_info", SectionKind.RData, info)
