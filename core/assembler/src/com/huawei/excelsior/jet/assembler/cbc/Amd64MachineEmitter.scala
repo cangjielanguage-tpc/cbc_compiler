@@ -10,7 +10,7 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.amd64.GPR.{R11, RDI, RSI}
+import com.huawei.excelsior.jet.assembler.amd64.GPR.{RBP, RDI, RSI, RSP}
 import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler}
 
 /** amd64 implementation of [[MachineEmitter]].
@@ -29,15 +29,19 @@ private final class Amd64MachineEmitter extends MachineEmitter {
 
   override def call(symbol: Symbol): Unit = gen.call(symbol)
 
-  /** `R11` is caller-saved and holds neither an argument nor the return value,
-    * so it is free to park the return address on.
+  /** `RBP` is callee-saved, so it is the one register the frame must preserve;
+    * pushing it also moves the stack pointer from 8 mod 16 to 0 mod 16.
     */
-  override def alignStackAroundCall(): Unit = {
-    gen.push(R11)
-    gen.pop(R11)
+  override def prologue(): Unit = {
+    gen.push(RBP)
+    gen.mov(RBP, RSP)
   }
 
-  override def ret(): Unit = gen.ret()
+  override def ret(): Unit = {
+    gen.mov(RSP, RBP)
+    gen.pop(RBP)
+    gen.ret()
+  }
 
   private def arg(index: Int) = index match {
     case 0 => RDI

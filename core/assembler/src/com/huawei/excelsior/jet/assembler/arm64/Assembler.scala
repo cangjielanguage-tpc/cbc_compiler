@@ -21,6 +21,8 @@ import com.huawei.excelsior.jet.assembler.arm64.Enums.SelectOp.*
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.W.WZR
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.*
 import com.huawei.excelsior.jet.assembler.arm64.immediates.{BitMaskImm, ShiftedImm16}
+import com.huawei.excelsior.jet.assembler.cbc.AotSlot
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
 import com.huawei.excelsior.jet.assembler.fixups.{Relocation, RelocationKind}
 import xscala.util.MathUtils
 import xscala.util.MathUtils.*
@@ -326,6 +328,13 @@ class Assembler extends AsmEmitter.WithLiterals {
 
   def adr(rd: IRegister.X, target: Symbol): Unit =
     emit(new Fixups.MovAddr(rd, target))
+
+  /** Load a `func_table` entry into `ip1`, so that `blr ip1` reaches it. */
+  def aotSlot(target: MethodReference): AotSlot = {
+    val fixup = new AotSlotArm64(target)
+    addFixup(fixup)
+    fixup
+  }
 
   /** Getting 32-bit offset in segment via two move instructions. */
   def movOffs32InMethod(dst: IRegister, target: Label): Unit =

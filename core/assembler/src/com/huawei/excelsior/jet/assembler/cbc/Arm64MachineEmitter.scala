@@ -28,10 +28,10 @@ private final class Arm64MachineEmitter extends MachineEmitter {
 
   override def call(symbol: Symbol): Unit = gen.bl(symbol)
 
-  /** arm64 requires the stack pointer to be 16-byte aligned at a call, which
-    * the ABI already guarantees on method entry, so nothing is needed here.
+  /** arm64 keeps the stack pointer 16-byte aligned at all times, so a method
+    * needs no frame to make a call.
     */
-  override def alignStackAroundCall(): Unit = ()
+  override def prologue(): Unit = ()
 
   override def ret(): Unit = gen.ret()
 

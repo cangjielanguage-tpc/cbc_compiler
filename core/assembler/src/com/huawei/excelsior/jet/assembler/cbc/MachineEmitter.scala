@@ -49,13 +49,17 @@ private[cbc] trait MachineEmitter {
   /** Call `symbol` through the platform's inter-module call sequence. */
   def call(symbol: Symbol): Unit
 
-  /** Realign the stack around a call, as the platform ABI requires.
+  /** Enter the method's frame.
     *
     * A method is entered with the stack pointer 8 mod 16, while a call
     * instruction expects 0 mod 16; leaving it unaligned crashes any callee
-    * that uses `movaps` or an aligned vector spill.
+    * that uses `movaps` or an aligned vector spill. Establishing the frame once
+    * here keeps every call site free of per-call fixups.
+    *
+    * The frame is the same for every method: arguments stay in registers, so
+    * nothing here depends on their count.
     */
-  def alignStackAroundCall(): Unit
+  def prologue(): Unit
 
   /** Return from the method, leaving the value in `IR1`. */
   def ret(): Unit

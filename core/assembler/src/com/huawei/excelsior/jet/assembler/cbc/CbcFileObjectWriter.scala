@@ -26,10 +26,11 @@ import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSecti
   *
   * The unit's package name is a parameter, because `CbcFile` carries none.
   *
-  * Prototype 0 writes the tables at their real size but zero-filled: the
-  * reference lists that would fill them need a whole-file view and land later.
-  * The descriptor is written for real, so the layout is exercised from the
-  * first object rather than from the first table.
+  * Prototype 0 writes the tables at their real size, filled as far as
+  * [[AotCodeTable]] knows them: direct calls are numbered, the remaining tables
+  * have no references yet and are empty. The descriptor is written for real, so
+  * the layout is exercised from the first object rather than from the first
+  * table.
   */
 object CbcFileObjectWriter {
 
@@ -62,31 +63,21 @@ object CbcFileObjectWriter {
   private val InitStub = "cbc_init"
   private val DescriptorSymbol = "cbc_desc"
 
-  def write(file: CbcFile, packageName: String, arch: Arch): ObjectFile =
-    new UnitWriter(packageName, arch, aotMethods(file)).write()
-
-  /** Every machine-code method of the unit, in definition order.
-    *
-    * Types come before extensions because that is the order the `.cbc`
-    * serialises them, so `def_table` stays cross-checkable against that file.
-    */
-  private def aotMethods(file: CbcFile): Seq[Method] = {
-    val fromTypes = file.types.flatMap(_.methods)
-    val fromExtensions = file.extensions.flatMap(_.methods)
-    (fromTypes ++ fromExtensions).filter(_.aotCode.isDefined)
-  }
+  def write(table: AotCodeTable, packageName: String, arch: Arch): ObjectFile =
+    new UnitWriter(packageName, arch, table).write()
 
   private final class UnitWriter(packageName: String,
                                  arch: Arch,
-                                 methods: Seq[Method]) {
+                                 table: AotCodeTable) {
 
     private val file = new ObjectFile(arch)
     private val adapter = new SegmentAdapter(arch)
+    private val methods = table.methods.map(_.method)
     private val defCount = methods.length
 
-    // Prototype 0 collects no references, so every table is empty. The
-    // descriptor still carries the real (zero) counts.
-    private val funcCount = 0
+    // Only direct calls are numbered so far; the remaining tables have no
+    // references to carry and are still written at their (zero) size.
+    private val funcCount = table.funcCount
     private val gvCount = 0
     private val typeCount = 0
 
@@ -132,8 +123,8 @@ object CbcFileObjectWriter {
 
       asm.alignCode(CodeAlignment)
       val initLabel = asm.newBoundLabel
+      asm.prologue()
       asm.leaArg(descriptorRef, 0)
-      asm.alignStackAroundCall()
       asm.call(registrarRef)
       asm.ret()
       asm.freeze()
@@ -160,8 +151,7 @@ object CbcFileObjectWriter {
     /** `.bss`: the four tables the interpreter fills.
       *
       * Zero at load, hence `.bss`. `func_table` and `fuh_table` share
-      * `func_count`; prototype 0 has no references at all, so every count is
-      * zero and the tables are empty.
+      * `func_count`, so the two always stay index-compatible.
       */
     private def writeBss(): BssSection = {
       val sizes = Seq(
@@ -183,6 +173,7 @@ object CbcFileObjectWriter {
         tableSymbols.put(name, symbol)
         offset += size
       }
+      adapter.bind(table.funcTable, tableSymbols("func_table"))
       bss
     }
 

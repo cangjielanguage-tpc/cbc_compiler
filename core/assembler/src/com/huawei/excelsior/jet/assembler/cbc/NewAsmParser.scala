@@ -870,6 +870,7 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
     private val emitter = MachineEmitter(arch)
 
     emitter.setUp(segment)
+    emitter.prologue()
 
     override def parse(stream: TokenStream): Step = {
       val tok = stream.consume()
