@@ -60,8 +60,8 @@ object AsmParser {
 
     stdout.println(s"Assembling $inputPath")
     val lines = Files.readAllLines(inputPath)
-    val successful = NewAsmParser(builder, lines.asScala.toSeq, TARGET_CPU_ARCH).parse()
-    if (!successful) {
+    val parser = NewAsmParser(builder, lines.asScala.toSeq, TARGET_CPU_ARCH)
+    if (!parser.parse()) {
       return 2
     }
     val cbcFile = builder.build()
@@ -79,7 +79,7 @@ object AsmParser {
     // one orchestrator: the object is an addition to the `.cbc`, not a
     // replacement, and folding them together is a later cleanup.
     if (hasAotMethods(cbcFile)) {
-      val objectFile = CbcFileObjectWriter.write(aotTable, packageName(inputPath), TARGET_CPU_ARCH)
+      val objectFile = CbcFileObjectWriter.write(aotTable, parser.foreignSymbols, packageName(inputPath), TARGET_CPU_ARCH)
       Using.resource(DataOutput.fromFile(constructObjectPath(inputPath.toString))) { out =>
         Elf64Writer.writeTo(objectFile, out)
       }

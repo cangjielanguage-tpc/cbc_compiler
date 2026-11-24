@@ -9,7 +9,11 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
+import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 import com.huawei.excelsior.jet.assembler.{AsmEmitter, Label, Segment, Symbol}
+
+import scala.collection.mutable
 
 /** The machine-code subset of the arch-specific assemblers, as a common type.
   *
@@ -31,6 +35,12 @@ private[cbc] trait MachineEmitter {
   protected type Gen <: AsmEmitter
 
   protected def gen: Gen
+
+  /** The architecture's physical integer register. */
+  protected type Reg
+
+  /** The integer registers of the C ABI the emitted code obeys. */
+  protected def conv: CallConv[Reg]
 
   final def setUp(seg: Segment): Unit = gen.setUp(seg)
   final def tearDown(): Segment = gen.tearDown()
@@ -63,6 +73,137 @@ private[cbc] trait MachineEmitter {
 
   /** Return from the method, leaving the value in `IR1`. */
   def ret(): Unit
+
+  /** Load the 64-bit immediate `imm` into `dst`. */
+  def movi64(dst: IR, imm: Long): Unit
+
+  /** Copy `src` to `dst`. */
+  final def mov64(dst: IR, src: IR): Unit = move(home(dst), home(src))
+
+  /** Copy the reference in `src` to `dst`. */
+  final def movRef(dst: IR, src: IR): Unit = move(home(dst), home(src))
+
+  /** Return from the method with `value` as its result. */
+  final def ret(value: IR): Unit = {
+    moveIfNeeded(conv.intReturns.head, home(value))
+    ret()
+  }
+
+  /** Call the method `target` names through its `func_table` slot.
+    *
+    * `args` holds the CBC register of each argument, in order.
+    */
+  final def callDirect(target: MethodReference, args: Seq[IR]): Unit = {
+    moveArgs(args)
+    callSlot(target)
+    takeResults()
+  }
+
+  /** Call the foreign function `linkageName` names.
+    *
+    * Foreign functions are the one thing machine code reaches by name: there is
+    * no CBC reference for them and no table slot to route through, so the
+    * linker resolves the symbol and the call goes straight to it.
+    */
+  final def callForeign(linkageName: String, args: Seq[IR]): Unit = {
+    moveArgs(args)
+    call(foreignSymbol(linkageName))
+    takeResults()
+  }
+
+  /** Every foreign function the emitted code calls, in emission order.
+    *
+    * The object writer needs them to bind each reference to a named global
+    * symbol; the assembler only sees their identity.
+    */
+  final def foreignSymbols: IndexedSeq[ForeignSymbol] = foreignRefs.toIndexedSeq
+
+  /** Load the target of a `func_table` slot and call through it. */
+  protected def callSlot(target: MethodReference): Unit
+
+  /** Move the value of physical register `src` to `dst`. */
+  protected def move(dst: Reg, src: Reg): Unit
+
+  private val foreignRefs = mutable.ArrayBuffer.empty[ForeignSymbol]
+
+  private def foreignSymbol(linkageName: String): ForeignSymbol = {
+    val symbol = new ForeignSymbol(linkageName)
+    foreignRefs += symbol
+    symbol
+  }
+
+  /** The physical home of a CBC register.
+    *
+    * Every CBC integer register has exactly one -- its ABI argument register --
+    * so where a value lives never depends on the context it is used in, and
+    * crossing into the ABI is always an explicit move. Registers without a home
+    * cannot be named by machine code: accepting them would mean inventing a
+    * location.
+    */
+  protected final def home(reg: IR): Reg = {
+    val index = reg match {
+      case IR.IR1 => 0
+      case IR.IR2 => 1
+      case IR.IR3 => 2
+      case IR.IR4 => 3
+      case other => throw new IllegalArgumentException(s"$other has no home in machine code")
+    }
+    conv.intArgs(index)
+  }
+
+  private def moveIfNeeded(dst: Reg, src: Reg): Unit = {
+    if (dst != src) {
+      move(dst, src)
+    }
+  }
+
+  /** Moves every argument into its ABI register at once.
+    *
+    * The moves are a parallel assignment, not a sequence: writing one argument
+    * where another still has to be read from would destroy it. The order is
+    * therefore derived from the assignment -- a move is emitted only once its
+    * target is needed by nobody else -- and a cycle is broken through the
+    * scratch register, which lets the value it displaces reach its own target
+    * afterwards.
+    */
+  private def moveArgs(args: Seq[IR]): Unit = {
+    assert(args.length <= conv.intArgs.length, s"too many arguments: ${args.length}")
+
+    val pending = mutable.ArrayBuffer.empty[(Reg, Reg)]
+    for ((arg, i) <- args.zipWithIndex) {
+      val (dst, src) = (conv.intArgs(i), home(arg))
+      if (dst != src) {
+        pending += ((dst, src))
+      }
+    }
+
+    while (pending.nonEmpty) {
+      // A move is safe once no other move still has to read its destination.
+      pending.indexWhere(p => !pending.exists(q => q._2 == p._1)) match {
+        case -1 =>
+          // Everything left is a cycle: park the first destination in the
+          // scratch register and read it from there instead.
+          val (dst, _) = pending.head
+          move(conv.scratch, dst)
+          for (i <- pending.indices) {
+            val (d, s) = pending(i)
+            if (s == dst) {
+              pending(i) = (d, conv.scratch)
+            }
+          }
+        case i =>
+          val (dst, src) = pending.remove(i)
+          move(dst, src)
+      }
+    }
+  }
+
+  /** Brings the result of a call back to the CBC register that owns it. */
+  private def takeResults(): Unit = {
+    for ((reg, ir) <- conv.intReturns.zip(Seq(IR.IR1, IR.IR2))) {
+      moveIfNeeded(home(ir), reg)
+    }
+  }
 }
 
 object MachineEmitter {

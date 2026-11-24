@@ -63,12 +63,16 @@ object CbcFileObjectWriter {
   private val InitStub = "cbc_init"
   private val DescriptorSymbol = "cbc_desc"
 
-  def write(table: AotCodeTable, packageName: String, arch: Arch): ObjectFile =
-    new UnitWriter(packageName, arch, table).write()
+  def write(table: AotCodeTable,
+            foreignSymbols: IndexedSeq[ForeignSymbol],
+            packageName: String,
+            arch: Arch): ObjectFile =
+    new UnitWriter(packageName, arch, table, foreignSymbols).write()
 
   private final class UnitWriter(packageName: String,
                                  arch: Arch,
-                                 table: AotCodeTable) {
+                                 table: AotCodeTable,
+                                 foreignSymbols: IndexedSeq[ForeignSymbol]) {
 
     private val file = new ObjectFile(arch)
     private val adapter = new SegmentAdapter(arch)
@@ -98,8 +102,24 @@ object CbcFileObjectWriter {
       writeDescriptor()
       writeInitArray()
       adapter.bind(registrarRef, file.symbol(Registrar, Binding.Global))
+      bindForeignSymbols()
       adapter.finish()
       file
+    }
+
+    /** Binds each foreign call to a named global symbol.
+      *
+      * Every call site carries its own reference, since a call is emitted
+      * before the file is complete; the references to one name are collapsed
+      * here, into the single symbol the linker will resolve.
+      */
+    private def bindForeignSymbols(): Unit = {
+      for ((name, refs) <- foreignSymbols.groupBy(_.linkageName)) {
+        val symbol = file.symbol(name, Binding.Global, SymbolType.Func)
+        for (ref <- refs) {
+          adapter.bind(ref, symbol)
+        }
+      }
     }
 
     /** `.text`: `def_table`, then the method bodies, then the init stub.

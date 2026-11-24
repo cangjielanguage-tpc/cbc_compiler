@@ -10,8 +10,11 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.amd64.GPR.{RBP, RDI, RSI, RSP}
+import com.huawei.excelsior.jet.assembler.amd64.GPR
+import com.huawei.excelsior.jet.assembler.amd64.GPR.{R11, RBP, RSP}
 import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler}
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
+import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 
 /** amd64 implementation of [[MachineEmitter]].
   *
@@ -22,10 +25,13 @@ private final class Amd64MachineEmitter extends MachineEmitter {
   override protected type Gen = Assembler
   override protected val gen = new Assembler
 
+  override protected type Reg = GPR
+  override protected def conv: CallConv[GPR] = new Amd64CallConv
+
   override def arch: Arch = Arch.AMD64
 
   override def leaArg(symbol: Symbol, index: Int): Unit =
-    gen.lea(arg(index), AddrMode.M(symbol))
+    gen.lea(conv.intArgs(index), AddrMode.M(symbol))
 
   override def call(symbol: Symbol): Unit = gen.call(symbol)
 
@@ -43,9 +49,13 @@ private final class Amd64MachineEmitter extends MachineEmitter {
     gen.ret()
   }
 
-  private def arg(index: Int) = index match {
-    case 0 => RDI
-    case 1 => RSI
-    case other => throw new IllegalArgumentException(s"amd64 argument $other not supported")
+  override def movi64(dst: IR, imm: Long): Unit = gen.mov(home(dst), imm)
+
+  /** The slot load leaves the callee in `R11`, which the call then reaches. */
+  override def callSlot(target: MethodReference): Unit = {
+    gen.aotSlot(target)
+    gen.call(R11)
   }
+
+  override protected def move(dst: GPR, src: GPR): Unit = gen.mov(dst, src)
 }

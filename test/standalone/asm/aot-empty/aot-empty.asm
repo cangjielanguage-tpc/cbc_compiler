@@ -17,6 +17,7 @@
   @method nativeOnly()I64
     @flags AOT
     @code
+      movi.64 IR1, 0x2a
       ret.64 IR1
     @end
   @end

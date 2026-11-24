@@ -10,34 +10,60 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{X0, X1}
 import com.huawei.excelsior.jet.assembler.arm64.Assembler
+import com.huawei.excelsior.jet.assembler.arm64.IRegister.X
+import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP1, LR}
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
+import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 
 /** arm64 implementation of [[MachineEmitter]].
   *
-  * The integer argument registers start at `X0`, which is also where an
+  * The integer argument registers start at `x0`, which is also where an
   * integer is returned, so the value CBC leaves in `IR1` needs no move.
   */
 private final class Arm64MachineEmitter extends MachineEmitter {
   override protected type Gen = Assembler
   override protected val gen = new Assembler
 
+  override protected type Reg = X
+  override protected def conv: CallConv[X] = new Arm64CallConv
+
   override def arch: Arch = Arch.ARM64
 
-  override def leaArg(symbol: Symbol, index: Int): Unit = gen.adr(arg(index), symbol)
+  override def leaArg(symbol: Symbol, index: Int): Unit = gen.adr(conv.intArgs(index), symbol)
 
   override def call(symbol: Symbol): Unit = gen.bl(symbol)
 
-  /** arm64 keeps the stack pointer 16-byte aligned at all times, so a method
-    * needs no frame to make a call.
+  /** The link register already holds the return address, so the method needs
+    * no frame of its own: the stack pointer stays 0 mod 16 throughout, which is
+    * what a call instruction expects.
     */
   override def prologue(): Unit = ()
 
-  override def ret(): Unit = gen.ret()
+  override def ret(): Unit = gen.ret(LR)
 
-  private def arg(index: Int) = index match {
-    case 0 => X0
-    case 1 => X1
-    case other => throw new IllegalArgumentException(s"arm64 argument $other not supported")
+  /** `movz`/`movn`/`orr` cover the common immediates in one instruction; any
+    * other 64-bit value is built from its 16-bit chunks, `movz` setting the
+    * lowest one and `movk` inserting the rest without disturbing it.
+    */
+  override def movi64(dst: IR, imm: Long): Unit = {
+    val reg = home(dst)
+    if (!gen.tryMovImm(reg, imm)) {
+      gen.movz(reg, (imm & 0xffff).toInt, 0)
+      for (shift <- Seq(16, 32, 48)) {
+        val chunk = ((imm >>> shift) & 0xffff).toInt
+        if (chunk != 0) {
+          gen.movk(reg, chunk, shift)
+        }
+      }
+    }
   }
+
+  /** The slot load leaves the callee in `ip1`, which the call then reaches. */
+  override def callSlot(target: MethodReference): Unit = {
+    gen.aotSlot(target)
+    gen.blr(IP1)
+  }
+
+  override protected def move(dst: X, src: X): Unit = gen.mov(dst, src)
 }

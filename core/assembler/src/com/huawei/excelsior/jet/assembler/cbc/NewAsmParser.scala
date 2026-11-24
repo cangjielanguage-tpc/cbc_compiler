@@ -48,6 +48,13 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
   private val methodRefs = mutable.LinkedHashMap.empty[String, MethodReference]
   private val aotDatas = mutable.LinkedHashMap.empty[String, AotData]
 
+  // Foreign calls live only in the machine code, so they are collected while
+  // parsing and handed to the object writer afterwards.
+  private val foreignRefs = mutable.ArrayBuffer.empty[ForeignSymbol]
+
+  /** Every foreign function the machine-code bodies call, in emission order. */
+  def foreignSymbols: IndexedSeq[ForeignSymbol] = foreignRefs.toIndexedSeq
+
   private var lineNumber: Int = 0
 
   def parse(): Boolean = {
@@ -742,6 +749,27 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
     def us: Untyped = comma(stream.parseUntyped())
     def ts: Typed = comma(stream.parseTyped())
     def str: String = comma(stream.parseStr())
+
+    /** The registers holding a call's arguments, in order; a call may have
+      * none, in which case there is no comma to read either.
+      */
+    private def iregs: Seq[Register.IR] = {
+      val regs = mutable.ArrayBuffer.empty[Register.IR]
+      if (stream.current.is(Comma)) {
+        stream.consume()
+        while (!stream.current.isEnd) {
+          regs += stream.parseIReg()
+          if (stream.current.is(Comma)) stream.consume()
+        }
+      }
+      regs.toSeq
+    }
+
+    def callTarget: (MethodReference, Seq[Register.IR]) =
+      (methodRefs.getOrElse(stream.parseRef(), fakeMethodRef), iregs)
+
+    def foreignTarget: (String, Seq[Register.IR]) = (stream.parseStr(), iregs)
+
     def float: Double = comma(stream.parseFloat())
     def label: Label = comma(labels.get(stream.parseIdent()))
     def cc: BranchOp = comma(stream.parseCC())
@@ -882,6 +910,7 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
           Continue
         case Kw(KeywordKind.End) =>
           builder.setAotSegment(segment)
+          foreignRefs ++= emitter.foreignSymbols
           End
         case t: Eol =>
           Continue // empty line
@@ -968,6 +997,8 @@ private trait ArgStream {
   def us: Untyped
   def ts: Typed
   def str: String
+  def callTarget: (MethodReference, Seq[Register.IR])
+  def foreignTarget: (String, Seq[Register.IR])
   def float: Double
   def label: Label
   def cc: BranchOp
@@ -1660,8 +1691,17 @@ private object MachineInstructionParser {
     case _ => onError()
   }
 
-  // Prototype 0: the returned value is already in IR1, so the operand is
-  // parsed and checked but not emitted.
-  instr("ret.64")  { (e, s) => s.ireg; e.ret() }
-  instr("ret.ref") { (e, s) => s.ireg; e.ret() }
+  // Prototype 0: only return and the moves a body needs to produce a value.
+  instr("ret.64")  { (e, s) => e.ret(s.ireg) }
+  instr("ret.ref") { (e, s) => e.ret(s.ireg) }
+
+  instr("movi.64") { (e, s) => e.movi64(s.ireg, s.int) }
+  instr("mov.64")  { (e, s) => e.mov64(s.ireg, s.ireg) }
+  instr("mov.ref") { (e, s) => e.movRef(s.ireg, s.ireg) }
+
+  // A direct call goes through the callee's `func_table` slot, because the
+  // callee may be interpreted; a foreign one is reached by name, because the
+  // linker is the only thing that knows where it is.
+  instr("call.direct")  { (e, s) => val (t, args) = s.callTarget; e.callDirect(t, args) }
+  instr("call.foreign") { (e, s) => val (name, args) = s.foreignTarget; e.callForeign(name, args) }
 }
