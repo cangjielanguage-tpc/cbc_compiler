@@ -29,6 +29,9 @@ import scala.collection.mutable
   */
 object AotCodeTable {
 
+  /** A unit that has no machine-code methods, so nothing to number. */
+  val empty: AotCodeTable = new AotCodeTable(new TableSymbol("func_table"), IndexedSeq.empty, 0)
+
   /** A reference and the table index it was given on first use. */
   final case class Entry(reference: MethodReference, index: Int)
 
@@ -80,4 +83,9 @@ object AotCodeTable {
   */
 final class AotCodeTable private (val funcTable: Symbol,
                                   val methods: IndexedSeq[AotCodeTable.MethodTable],
-                                  val funcCount: Int)
+                                  val funcCount: Int) {
+
+  private val byMethod = methods.map(m => m.method -> m).toMap
+
+  def of(method: Method): Option[AotCodeTable.MethodTable] = byMethod.get(method)
+}

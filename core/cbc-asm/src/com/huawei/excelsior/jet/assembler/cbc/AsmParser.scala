@@ -72,7 +72,7 @@ object AsmParser {
     val aotTable = AotCodeTable.collect(cbcFile)
 
     Using.resource(DataOutput.fromFile(constructOutputPath(inputPath.toString))) { out =>
-      CbcFileEncoder.gen(cbcFile, out)
+      CbcFileEncoder.gen(cbcFile, aotTable, out)
     }
 
     // The two files are written by two writers, in that order, rather than by

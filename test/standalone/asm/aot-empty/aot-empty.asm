@@ -1,7 +1,9 @@
 ;strict
-; prototype 0: a method flagged AOT is emitted as machine code into a linked
-; library, and the library's .init_array proves the loader reaches it.
+; prototype 0: interpreted code calls a method flagged AOT, whose body lives as
+; machine code in the linked library. The value proves which side ran.
 @main_type "default"
+
+@method_ref default_nativeOnly = default@ref nativeOnly()I64
 
 @foreign_libs "aot-empty"
 
@@ -9,7 +11,8 @@
 
   @method main()I64
     @code
-      movi.64 IR1, 0x0
+      @live.prim IR1
+      call.direct #default_nativeOnly
       ret.64 IR1
     @end
   @end

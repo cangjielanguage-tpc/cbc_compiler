@@ -31,10 +31,15 @@ object CbcFileEncoder {
   type Offset = Int
 
   def gen(file: CbcFile, output: DataOutput): Unit =
-    CbcFileEncoder(file).generate(output)
+    gen(file, AotCodeTable.empty, output)
 
-  def apply(file: CbcFile): CbcFileEncoder = {
-    val generator = new CbcFileEncoder(file)
+  def gen(file: CbcFile, aotTable: AotCodeTable, output: DataOutput): Unit =
+    CbcFileEncoder(file, aotTable).generate(output)
+
+  def apply(file: CbcFile): CbcFileEncoder = apply(file, AotCodeTable.empty)
+
+  def apply(file: CbcFile, aotTable: AotCodeTable): CbcFileEncoder = {
+    val generator = new CbcFileEncoder(file, aotTable)
     file.types.foreach(generator.addType)
     file.extensions.foreach(generator.addExtension)
     generator
@@ -115,7 +120,7 @@ enum StatTag(val name: String, val children: StatTag*) {
   lazy val isRoot = !StatTag.values.exists(_.children.contains(this))
 }
 
-class CbcFileEncoder(file: CbcFile) { self =>
+class CbcFileEncoder(file: CbcFile, aotTable: AotCodeTable) { self =>
   private val globalPoolBuffer: ByteBuffer = new ByteBuffer()
 
   private val statistics = Statistics()
@@ -169,6 +174,7 @@ class CbcFileEncoder(file: CbcFile) { self =>
     def interfaceCallAotTable = self.interfaceCallAotTable
     def staticFieldAotTable = self.staticFieldAotTable
     def instanceFieldAotTable = self.instanceFieldAotTable
+    def aotTables = self.aotTable
   }
 
   def printStats(out: TextOutput): Unit = statistics.print(out)
@@ -426,6 +432,11 @@ private trait PoolProvider {
   def interfaceCallAotTable: AotTable
   def staticFieldAotTable: AotTable
   def instanceFieldAotTable: AotTable
+
+  /** The object side of this unit, needed to record where each machine-code
+    * method's body and reference lists went.
+    */
+  def aotTables: AotCodeTable
 }
 
 private trait Table[Data] {
@@ -908,10 +919,26 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
       output.putW8(MethodTag.GenericParameters.tag)
       output.putW8(data.genericParameters)
     }
-    for (aotCode <- data.aotCode) {
+    data.aotCode.foreach { _ =>
+      // The body and the reference lists are both object-side, so the method
+      // definition only points at them. A machine-code method has no `.cbc`
+      // body, so this is also where its references enter the pool.
+      val aot = aotTables.of(data)
       output.putW8(MethodTag.AotCode.tag)
+      output.putULEB(aot.map(_.defIndex).getOrElse(0))
+      writeAotRefs(output, aot.map(_.funcs).getOrElse(IndexedSeq.empty))
+      writeAotRefs(output, IndexedSeq.empty) // globals
+      writeAotRefs(output, IndexedSeq.empty) // types
     }
     output.putW8(MethodTag.Nothing.tag)
+  }
+
+  private def writeAotRefs(output: DataOutput, refs: IndexedSeq[AotCodeTable.Entry]): Unit = {
+    output.putULEB(refs.length)
+    refs.foreach { entry =>
+      output.putULEB(methodRefs.add(entry.reference))
+      output.putULEB(entry.index)
+    }
   }
 }
 
