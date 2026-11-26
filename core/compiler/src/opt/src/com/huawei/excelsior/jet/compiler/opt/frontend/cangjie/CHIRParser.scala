@@ -1892,7 +1892,7 @@ trait CHIRParser
                   case FloatType  => MI.F_POW
                   case t          => shouldNotReachHere(s"unexpected pow argument type: $t")
                 }
-                state(e) = MathIntrinsic(kind)(x, y)
+                state(e) = if (x.tpe == IntType) IConst(0) else MathIntrinsic(kind)(x, y)
             }
 
           case IK.Sin =>
@@ -1948,7 +1948,7 @@ trait CHIRParser
           case IK.PowI =>
             e.args.map(state.apply) match {
               case Seq(x, n) =>
-                state(e) = PowI(x, BitFieldExtract.SignExtend(n))
+                state(e) = if (n.tpe == IntType) (if (x.tpe == DoubleType) DConst(0) else FConst(0)) else PowI(x, BitFieldExtract.SignExtend(n))
             }
 
           case IK.Fabs =>
