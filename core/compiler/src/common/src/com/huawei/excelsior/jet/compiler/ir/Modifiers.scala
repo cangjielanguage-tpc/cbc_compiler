@@ -66,6 +66,7 @@ object Modifiers { self =>
     case CJ_MUT       extends Modifier(17, CLASS)
     case CJ_REDEF     extends Modifier(18, CLASS)
     case CJ_OVERRIDE  extends Modifier(19, CLASS)
+    case CJ_CFFI_WRAPPER extends Modifier(20, CLASS)
 
     val mask = 1 << bit
   }
@@ -110,6 +111,6 @@ object Modifiers { self =>
 
   object CJ {
     val classMask  = Modifiers(PUBLIC, FINAL, ABSTRACT, CJ_SEALED)
-    val methodMask = Modifiers(PUBLIC, PRIVATE, PROTECTED, STATIC, FINAL, ABSTRACT, CJ_FOREIGN, CJ_MUT, CJ_REDEF, CJ_OVERRIDE)
+    val methodMask = Modifiers(PUBLIC, PRIVATE, PROTECTED, STATIC, FINAL, ABSTRACT, CJ_FOREIGN, CJ_MUT, CJ_REDEF, CJ_OVERRIDE, CJ_CFFI_WRAPPER)
   }
 }

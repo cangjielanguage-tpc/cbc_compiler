@@ -536,8 +536,13 @@ trait CHIRParser
         val (sig, _, _, _) = resolver.functionSig(f.tpe, hasReceiver = !isStatic)
         val method = declClass.findDeclaredMethodOrNull(xstr(resolver.symName(f)), sig)
         assert(method != null, s"cannot find method for function value ${resolver.symName(f)}")
-        assert(method.isCangjieForeign)
-        SymbolAddress(method)
+        if (method.isCangjieCFFIWrapper) {
+          // TODO: support proper CFFI wrappers
+          IntegralConst(AddrType)(0xBAADADD8)
+        } else {
+          assert(method.isCangjieForeign)
+          SymbolAddress(method)
+        }
       }
     }
 

@@ -510,6 +510,9 @@ abstract class Method extends Symbol with Member with ConstantPoolObject with Fr
   /** Cangjie foreign method. */
   final def isCangjieForeign = getDeclaringClass.isCangjieType && (getCJModifiers contains CJ_FOREIGN)
 
+  /** Cangjie C-annotated wrapper method. */
+  final def isCangjieCFFIWrapper = getDeclaringClass.isCangjieType && (getCJModifiers contains CJ_CFFI_WRAPPER)
+
   /** Cangjie `mut` function with proper ABI. */
   final def isCangjieMut = isCangjieMutMarked && hasMutObjectParameter // TODO: introduce and use "hasMutPair"
 
