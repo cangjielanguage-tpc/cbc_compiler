@@ -1284,6 +1284,109 @@ trait CangjieNodes { self: Universe =>
         sret, arrayStackTrace, charArray)
     }
 
+    /** `extern "C" size_t CJ_MCC_GetCJThreadNumber()`
+     * Return the number of Cangjie threads in all scheduler states.
+     */
+    def getThreadNumber(): Node = {
+      intrinsic(CJIntrinsicType.GetThreadNumber, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" size_t CJ_MCC_GetBlockingCJThreadNumber()`
+     * Return the number of blocked Cangjie threads.
+     */
+    def getBlockingThreadNumber(): Node = {
+      intrinsic(CJIntrinsicType.GetBlockingThreadNumber, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" size_t CJ_MCC_GetNativeThreadNumber()`
+     * Return the number of running scheduler OS threads.
+     */
+    def getNativeThreadNumber(): Node = {
+      intrinsic(CJIntrinsicType.GetNativeThreadNumber, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" size_t CJ_MCC_GetMaxHeapSize()`
+     * Return the maximum heap capacity in bytes.
+     */
+    def getMaxHeapSize(): Node = {
+      intrinsic(CJIntrinsicType.GetMaxHeapSize, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" size_t CJ_MCC_GetAllocatedHeapSize()`
+     * Return the currently allocated heap size in bytes.
+     */
+    def getAllocateHeapSize(): Node = {
+      intrinsic(CJIntrinsicType.GetAllocateHeapSize, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" ssize_t CJ_MCC_GetRealHeapSize()`
+     * Return physical heap memory usage, or a negative error code. std.runtime
+     * declares UIntNative and casts back to Int64 to inspect those error codes.
+     */
+    def getRealHeapSize(): Node = {
+      intrinsic(CJIntrinsicType.GetRealHeapSize, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" size_t CJ_MCC_GetGCCount()`
+     * Return the cumulative collection count.
+     */
+    def getGCCount(): Node = {
+      intrinsic(CJIntrinsicType.GetGCCount, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" uint64_t CJ_MCC_GetGCTimeUs()`
+     * Return cumulative collection time in microseconds; std.runtime exposes Int64.
+     */
+    def getGCTimeUs(): Node = {
+      intrinsic(CJIntrinsicType.GetGCTimeUs, MethodSignature()(Int64))()
+    }
+
+    /** `extern "C" size_t CJ_MCC_GetGCFreedSize()`
+     * Return the cumulative number of bytes reclaimed by GC.
+     */
+    def getGCFreedSize(): Node = {
+      intrinsic(CJIntrinsicType.GetGCFreedSize, MethodSignature()(AddrUInt))()
+    }
+
+    /** `extern "C" void CJ_MCC_SetGCThreshold(uint64_t threshold)`
+     * Set the user-specified reference GC threshold. Use Void, not a Unit sret.
+     */
+    def setGCThreshold(threshold: Node): Node = {
+      intrinsic(CJIntrinsicType.SetGCThreshold, MethodSignature(UInt64)(SignatureType.Void))(threshold)
+    }
+
+    /** `extern "C" void CJ_MCC_InvokeGC(bool sync)`
+     * Request a collection; heavy=true waits for completion, false requests it
+     * asynchronously. The exported entry saves callee-saved registers before
+     * calling MCC_InvokeGCImpl. Use Void to avoid a hidden Unit sret.
+     */
+    def invokeGC(heavy: Node): Node = {
+      intrinsic(CJIntrinsicType.InvokeGC, MethodSignature(Boolean)(SignatureType.Void))(heavy)
+    }
+
+    /** `extern "C" bool CJ_MCC_DumpCJHeapData(int fd)`
+     * Dump the heap to a file descriptor and report success. The runtime
+     * duplicates the descriptor, so ownership stays with the caller.
+     */
+    def dumpCjHeapData(fd: Node): Node = {
+      intrinsic(CJIntrinsicType.DumpCjHeapData, MethodSignature(Int32)(Boolean))(fd)
+    }
+
+    /** `extern "C" bool MCC_StartCpuProfiling()` (exported as CJ_MCC_StartCpuProfiling).
+     * Start sampling and report success; starting an active profiler fails.
+     * The alias header says size_t, but the implementation and stdlib use Bool.
+     */
+    def startCjCPUProfiling(): Node = {
+      intrinsic(CJIntrinsicType.StartCjCPUProfiling, MethodSignature()(Boolean))()
+    }
+
+    /** `extern "C" bool MCC_StopCpuProfiling(int fd)` (exported as CJ_MCC_StopCpuProfiling).
+     * Stop sampling and write the profile to fd, reporting success as Bool.
+     */
+    def stopCjCPUProfiling(fd: Node): Node = {
+      intrinsic(CJIntrinsicType.StopCjCPUProfiling, MethodSignature(Int32)(Boolean))(fd)
+    }
+
     def unapply(call: Call): Option[CJIntrinsicType] = condOpt(call.target) {
       case intrinsicTarget: CJIntrinsicTarget => intrinsicTarget.target
     }
@@ -1318,6 +1421,20 @@ trait CangjieNodes { self: Universe =>
     case GetThreadObject extends CJIntrinsicType("CJ_MCC_GetCurrentCJThreadObject")
     case DumpAllThreadsInfo extends CJIntrinsicType("CJ_MCC_GetAllThreadSnapshot")
     case DumpCurrentThreadInfo extends CJIntrinsicType("CJ_MCC_GetCurrentThreadSnapshot")
+    case GetThreadNumber extends CJIntrinsicType("CJ_MCC_GetCJThreadNumber")
+    case GetBlockingThreadNumber extends CJIntrinsicType("CJ_MCC_GetBlockingCJThreadNumber")
+    case GetNativeThreadNumber extends CJIntrinsicType("CJ_MCC_GetNativeThreadNumber")
+    case GetMaxHeapSize extends CJIntrinsicType("CJ_MCC_GetMaxHeapSize")
+    case GetAllocateHeapSize extends CJIntrinsicType("CJ_MCC_GetAllocatedHeapSize")
+    case GetRealHeapSize extends CJIntrinsicType("CJ_MCC_GetRealHeapSize")
+    case GetGCCount extends CJIntrinsicType("CJ_MCC_GetGCCount")
+    case GetGCTimeUs extends CJIntrinsicType("CJ_MCC_GetGCTimeUs")
+    case GetGCFreedSize extends CJIntrinsicType("CJ_MCC_GetGCFreedSize")
+    case SetGCThreshold extends CJIntrinsicType("CJ_MCC_SetGCThreshold")
+    case InvokeGC extends CJIntrinsicType("CJ_MCC_InvokeGC")
+    case DumpCjHeapData extends CJIntrinsicType("CJ_MCC_DumpCJHeapData")
+    case StartCjCPUProfiling extends CJIntrinsicType("CJ_MCC_StartCpuProfiling")
+    case StopCjCPUProfiling extends CJIntrinsicType("CJ_MCC_StopCpuProfiling")
   }
 
   sealed trait CangjieReferenceNode extends FloatingNode {
