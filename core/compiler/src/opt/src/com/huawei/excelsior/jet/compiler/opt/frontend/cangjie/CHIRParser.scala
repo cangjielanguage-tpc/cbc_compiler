@@ -1810,7 +1810,7 @@ trait CHIRParser
               case Seq(obj, _) => state(obj)
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Load(obj.tpe, field)(obj)
+            state(e) = eraseAtomicResult(field, AtomicOps.Load(obj.tpe, field)(obj))
 
           case CHIR.Intrinsic.Kind.AtomicStore =>
             val args = e.args
@@ -1819,7 +1819,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            AtomicOps.Store(obj.tpe, field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, value))
+            AtomicOps.Store(obj.tpe, field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, eraseAtomicValue(field, value)))
 
           case CHIR.Intrinsic.Kind.AtomicCAS =>
             val args = e.args
@@ -1837,7 +1837,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.swap(obj.tpe, field)(obj, value)
+            state(e) = eraseAtomicResult(field, AtomicOps.Simple.swap(obj.tpe, field)(obj, eraseAtomicValue(field, value)))
 
           case CHIR.Intrinsic.Kind.AtomicFetchAdd =>
             val args = e.args
@@ -3112,6 +3112,32 @@ trait CHIRParser
         CangjieFieldReference(baseIdx + f.getFieldIndex, f, host, f.getType.instantiate(genericParams(host), Seq.empty))
       }
     }
+
+    /** A generic `Option<T>` field (`T` = type variable) is resolved by the CBC
+      * engine as a record (the CBC format carries no generic bounds), while its
+      * runtime representation is the collapsed nullable ref (`T <: Object` for
+      * every stdlib-reachable atomic field). The engine therefore maps the
+      * atomic access kind of such fields to REF and expects the *erased*
+      * payload word as the value: extract it from the carrier before
+      * store/swap (None is already a null payload). */
+    private def eraseAtomicValue(field: CangjieFieldReference, value: Node): Node =
+      field.fieldType match {
+        case host: SignatureType.OptionLikeEnum if host.someType.isTypeVariable =>
+          OptionPayloadGeneric(host)(loadTypeInfo(host.someType), loadTypeInfo(host), value)
+        case _ => value
+      }
+
+    /** Wraps the erased payload word of an atomic load/swap on a generic
+      * `Option<T>` field back into the option carrier. For the collapsed
+      * representation `Some(null)` is `None` (the tag is derived from the
+      * payload null-ness), so a plain Some construction covers both. */
+    private def eraseAtomicResult(field: CangjieFieldReference, value: Node): Node =
+      field.fieldType match {
+        case host: SignatureType.OptionLikeEnum if host.someType.isTypeVariable =>
+          NewSomeOptionGeneric(host)(loadTypeInfo(host.someType), loadTypeInfo(host), value)
+        case _ => value
+      }
+
 
     private def nullCheck(n: Node): Unit = {
       if (n.tpe.isTraceableRefType) {
