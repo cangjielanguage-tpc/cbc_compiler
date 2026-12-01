@@ -1,0 +1,7 @@
+try mod 0
+try mod0 pass
+throwing mod 0
+chk mod i64 None
+chk mod i8 None
+chk mod i64 Some(1)
+0

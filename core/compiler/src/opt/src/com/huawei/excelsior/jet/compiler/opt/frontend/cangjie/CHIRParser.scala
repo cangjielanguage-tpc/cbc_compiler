@@ -875,7 +875,16 @@ trait CHIRParser
                   case CHIR.Binary.Kind.Sub => CheckedOp(tpe, width, CheckedOp.Kind.SUB, signed, method.isManaged)(normalizedArgs: _*)
                   case CHIR.Binary.Kind.Mul => CheckedOp(tpe, width, CheckedOp.Kind.MUL, signed, method.isManaged)(normalizedArgs: _*)
                   case CHIR.Binary.Kind.Div => CheckedOp(tpe, width, CheckedOp.Kind.DIV, signed, method.isManaged)(normalizedArgs: _*)
-                  case CHIR.Binary.Kind.Mod => DivisorCheck()(r); IDivRemOp(tpe, isUnsigned = !signed, isDiv = false)(normalizedArgs: _*)
+                  case CHIR.Binary.Kind.Mod =>
+                    e match {
+                      // A user-level throwing mod (TryMod) cannot overflow: `min % -1 == 0`,
+                      // only a zero divisor throws ArithmeticException, matching cjc. The pure
+                      // mod binaries of the cbcengine-helper Arith bridge keep the overflow-
+                      // raising lowering so that the generic checkedMod helper reports None
+                      // for `min % -1`, like the cjc checkedMod intrinsic does.
+                      case _: CHIR.TryBinary => DivisorCheck()(r); IDivRemOp(tpe, isUnsigned = !signed, isDiv = false)(normalizedArgs: _*)
+                      case _ => lowerThrowingMod(tpe, width, signed, method.isManaged)(larg, rarg)
+                    }
                   case CHIR.Binary.Kind.Exp => CheckedOp(tpe, width, CheckedOp.Kind.POW, signed, method.isManaged)(normalizedArgs: _*)
                   case CHIR.Binary.Kind.LShift => CheckedOp(tpe, width, CheckedOp.Kind.LSHIFT, signed, method.isManaged)(normalizedArgs: _*)
                   case CHIR.Binary.Kind.RShift => CheckedOp(tpe, width, CheckedOp.Kind.RSHIFT, signed, method.isManaged)(normalizedArgs: _*)
@@ -3382,6 +3391,21 @@ trait CHIRParser
         case IK.OverflowSaturatingMod => DivisorCheck()(r); SaturatingOp(tpe, width, SaturatingOp.Kind.MOD, signed)(l, r)
         case IK.OverflowSaturatingPow => assert(nbits == 64); SaturatingOp(tpe, width, SaturatingOp.Kind.POW, signed)(l, r)
         case _ => shouldNotReachHere(kind)
+      }
+    }
+
+    private def lowerThrowingMod(tpe: Type, width: Width, signed: Boolean, managed: Boolean)(l: Node, r: Node): Node = {
+      if (signed) {
+        // There is no checked remainder op, so the signed remainder is computed
+        // via the division identity `l % r == l - (l / r) * r`: the checked division
+        // raises OverflowException for the only overflowing case `min % -1`, and a
+        // zero divisor raises ArithmeticException, matching cjc semantics.
+        val q = CheckedOp(tpe, width, CheckedOp.Kind.DIV, signed, managed)(l, r)
+        Sub(l, Mul(r, q))
+      } else {
+        // Unsigned remainder cannot overflow, only division by zero has to be checked.
+        DivisorCheck()(r)
+        IDivRemOp(tpe, isUnsigned = true, isDiv = false)(l, r)
       }
     }
 
