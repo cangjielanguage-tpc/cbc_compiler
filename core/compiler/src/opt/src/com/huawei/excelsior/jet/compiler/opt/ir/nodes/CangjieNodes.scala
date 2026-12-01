@@ -1230,6 +1230,16 @@ trait CangjieNodes { self: Universe =>
       intrinsic(CJIntrinsicType.Sleep, MethodSignature(Int64)(SignatureType.Void))(timeout)
     }
 
+    /** `extern "C" void CJ_MCC_InvokeGC(bool sync)`
+     * {{{
+     * // Trigger a garbage collection in the runtime. The argument is passed
+     * // through from the `std.runtime` `invokeGC(heavy: Bool)` intrinsic.
+     * }}}
+     */
+    def invokeGc(heavy: Node): Node = {
+      intrinsic(CJIntrinsicType.InvokeGc, MethodSignature(Boolean)(SignatureType.Void))(heavy)
+    }
+
     /** `extern "C" void CJ_MCC_SetCurrentCJThreadObject(void* ptr)`
      * {{{
      * // Attach the std.core Thread object to the current runtime thread.
@@ -1312,6 +1322,7 @@ trait CangjieNodes { self: Universe =>
     case MultiConditionWait extends CJIntrinsicType("CJ_MCC_MultiConditionMonitorWait")
     case MultiConditionNotify extends CJIntrinsicType("CJ_MCC_MultiConditionMonitorNotify")
     case MultiConditionNotifyAll extends CJIntrinsicType("CJ_MCC_MultiConditionMonitorNotifyAll")
+    case InvokeGc extends CJIntrinsicType("CJ_MCC_InvokeGC")
     case Sleep extends CJIntrinsicType("CJ_MRT_Sleep")
     case SetThreadObject extends CJIntrinsicType("CJ_MCC_SetCurrentCJThreadObject")
     case IsThreadObjectInited extends CJIntrinsicType("CJ_MCC_IsThreadObjectInited")

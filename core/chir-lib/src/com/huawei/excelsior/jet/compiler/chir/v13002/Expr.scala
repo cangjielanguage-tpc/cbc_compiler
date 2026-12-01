@@ -226,6 +226,20 @@ class IntrinsicImpl(in: IntrinsicBaseT)(implicit val provider: CHIRItemProvider)
     case IntrinsicKind.DECODE_STACK_TRACE => Intrinsic.Kind.DecodeStackTrace
     case IntrinsicKind.SIZE_OF => Intrinsic.Kind.SizeOf
     case IntrinsicKind.ALIGN_OF => Intrinsic.Kind.AlignOf
+    case IntrinsicKind.GET_THREAD_NUMBER => Intrinsic.Kind.GetThreadNumber
+    case IntrinsicKind.GET_BLOCKING_THREAD_NUMBER => Intrinsic.Kind.GetBlockingThreadNumber
+    case IntrinsicKind.GET_NATIVE_THREAD_NUMBER => Intrinsic.Kind.GetNativeThreadNumber
+    case IntrinsicKind.GET_MAX_HEAP_SIZE => Intrinsic.Kind.GetMaxHeapSize
+    case IntrinsicKind.GET_ALLOCATE_HEAP_SIZE => Intrinsic.Kind.GetAllocateHeapSize
+    case IntrinsicKind.GET_REAL_HEAP_SIZE => Intrinsic.Kind.GetRealHeapSize
+    case IntrinsicKind.GET_GC_COUNT => Intrinsic.Kind.GetGcCount
+    case IntrinsicKind.GET_GC_TIME_US => Intrinsic.Kind.GetGcTimeUs
+    case IntrinsicKind.GET_GC_FREED_SIZE => Intrinsic.Kind.GetGcFreedSize
+    case IntrinsicKind.SET_GC_THRESHOLD => Intrinsic.Kind.SetGcThreshold
+    case IntrinsicKind.INVOKE_GC => Intrinsic.Kind.InvokeGc
+    case IntrinsicKind.DUMP_CJ_HEAP_DATA => Intrinsic.Kind.DumpCjHeapData
+    case IntrinsicKind.START_CJ_CPU_PROFILING => Intrinsic.Kind.StartCjCPUProfiling
+    case IntrinsicKind.STOP_CJ_CPU_PROFILING => Intrinsic.Kind.StopCjCPUProfiling
     case k => notImplemented(s"intrinsic ${IntrinsicKind.name(k)}")
   }
 

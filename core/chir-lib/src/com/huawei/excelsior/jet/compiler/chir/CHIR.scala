@@ -778,6 +778,20 @@ object CHIR {
       case DecodeStackTrace
       case SizeOf
       case AlignOf
+      case GetThreadNumber
+      case GetBlockingThreadNumber
+      case GetNativeThreadNumber
+      case GetMaxHeapSize
+      case GetAllocateHeapSize
+      case GetRealHeapSize
+      case GetGcCount
+      case GetGcTimeUs
+      case GetGcFreedSize
+      case SetGcThreshold
+      case InvokeGc
+      case DumpCjHeapData
+      case StartCjCPUProfiling
+      case StopCjCPUProfiling
     }
   }
 

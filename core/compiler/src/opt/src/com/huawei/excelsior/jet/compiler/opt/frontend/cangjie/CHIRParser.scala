@@ -2034,6 +2034,32 @@ trait CHIRParser
             state(e) = IConst(0)
             //notImplemented("function reference identity comparison")
 
+          case CHIR.Intrinsic.Kind.GetThreadNumber |
+               CHIR.Intrinsic.Kind.GetBlockingThreadNumber |
+               CHIR.Intrinsic.Kind.GetNativeThreadNumber |
+               CHIR.Intrinsic.Kind.GetMaxHeapSize |
+               CHIR.Intrinsic.Kind.GetAllocateHeapSize |
+               CHIR.Intrinsic.Kind.GetRealHeapSize |
+               CHIR.Intrinsic.Kind.GetGcCount |
+               CHIR.Intrinsic.Kind.GetGcTimeUs |
+               CHIR.Intrinsic.Kind.GetGcFreedSize =>
+            state(e) = LConst(0)
+            //notImplemented("thread/memory/gc stats intrinsics")
+
+          case CHIR.Intrinsic.Kind.InvokeGc =>
+            val Seq(heavy) = e.args
+            state(e) = CJIntrinsic.invokeGc(state(heavy))
+
+          case CHIR.Intrinsic.Kind.SetGcThreshold =>
+            state(e) = Void()
+            //notImplemented("gc control intrinsics")
+
+          case CHIR.Intrinsic.Kind.DumpCjHeapData |
+               CHIR.Intrinsic.Kind.StartCjCPUProfiling |
+               CHIR.Intrinsic.Kind.StopCjCPUProfiling =>
+            state(e) = IConst(0)
+            //notImplemented("heap dump and cpu profiling intrinsics")
+
           case CHIR.Intrinsic.Kind.CPointerAdd =>
             val args = e.args
             val ValueSig(cpointerType: SignatureType.CPointer) = args.head
