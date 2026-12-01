@@ -8,7 +8,7 @@
 
 package com.huawei.excelsior.jet.compiler.opt.lowering.arm64
 
-import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
+import com.huawei.excelsior.common.CodeHelpers.{notImplemented, shouldNotReachHere}
 import com.huawei.excelsior.jet.assembler.Width
 import com.huawei.excelsior.jet.codeemitter.BarrierKind.STORE_LOAD
 import com.huawei.excelsior.jet.compiler.StatsKind.MSubPattern
@@ -88,6 +88,8 @@ trait LoweringArm64 extends LoweringArch64 with Toolbox { self: Universe with Op
     import Java.Lang.MathIntrinsic._
     node.kind match {
       case D_ABS | F_ABS | D_SQRT => None
+      case F_SIN | F_COS | F_LOG | F_CEIL | F_FLOOR | F_LOG10 | F_LOG2 | F_EXP | F_EXP2 | F_TRUNC =>
+        notImplemented(s"${node.kind} math intrinsic")
       case _ => super.procForMathIntrinsic(node)
     }
   }

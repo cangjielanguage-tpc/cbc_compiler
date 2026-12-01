@@ -10,6 +10,7 @@ package com.huawei.excelsior.jet.compiler.opt.frontend.cangjie
 
 import com.huawei.excelsior.common.CodeHelpers.{notImplemented, shouldNotReachHere}
 import com.huawei.excelsior.jet.assembler.{AsmType, Width}
+import com.huawei.excelsior.jet.assembler.cbc.isa12
 import com.huawei.excelsior.jet.compiler.{PreparationRequired, RTSProc, Stage, StatsKind}
 import com.huawei.excelsior.jet.compiler.abi.ABI
 import com.huawei.excelsior.jet.compiler.bytecode.{ArithOp, BytecodePosition}
@@ -713,6 +714,16 @@ trait CHIRParser
       for ((p, i) <- args.zipWithIndex) {
         state(p) = rootMethodParam(i + chirParamStart)
       }
+    }
+
+    private def widenHalf(n: Node): Node = ValueConvert(AsmType.F16, AsmType.F32)(n)
+    private def narrowHalf(n: Node): Node = ValueConvert(AsmType.F32, AsmType.F16)(n)
+
+    private def floatMathIntrinsic(sig: SignatureType, dbl: Java.Lang.MathIntrinsic, flt: Java.Lang.MathIntrinsic, arg: Node): Node = sig match {
+      case SignatureType.Float16 => narrowHalf(MathIntrinsic(flt)(widenHalf(arg)))
+      case SignatureType.Float64 => MathIntrinsic(dbl)(arg)
+      case SignatureType.Float32 => MathIntrinsic(flt)(arg)
+      case t                     => shouldNotReachHere(s"unexpected math intrinsic argument signature: $t")
     }
 
     private def parseExpression(e: CHIR.Expression, block: Block, state: State): Unit = e match {
@@ -1574,7 +1585,11 @@ trait CHIRParser
             }
 
           case (from: FloatingPoint, to: FloatingPoint) =>
-            ValueConvert(fromAsm, toAsm)(value)
+            if (fromAsm == toAsm) {
+              value
+            } else {
+              ValueConvert(fromAsm, toAsm)(value)
+            }
 
           case (Int32 | UInt32 | _: PrimitiveBasedEnum, Int32 | UInt32 | _: PrimitiveBasedEnum) =>
             value
@@ -1669,6 +1684,7 @@ trait CHIRParser
 
       case e: CHIR.Intrinsic =>
         import CHIR.Intrinsic.Kind as IK
+        import Java.Lang.MathIntrinsic as MI
         e.kind match {
           case CHIR.Intrinsic.Kind.Preinitialize =>
             assert(pkg.packageInitFunc == func, method)
@@ -1858,79 +1874,109 @@ trait CHIRParser
             val Seq(field) = declaredFields(refType)
             state(e) = AtomicOps.Simple.fetchXor(obj.tpe, field)(obj, value)
 
-          case CHIR.Intrinsic.Kind.Sqrt =>
+          case IK.Sqrt =>
             e.args.map(state.apply) match {
               case Seq(x) =>
-                val kind = if (x.tpe == DoubleType) Java.Lang.MathIntrinsic.D_SQRT else Java.Lang.MathIntrinsic.F_SQRT
-                state(e) = MathIntrinsic(kind)(x)
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_SQRT, MI.F_SQRT, x)
             }
 
-          case CHIR.Intrinsic.Kind.Pow =>
+          case IK.Pow =>
             e.args.map(state.apply) match {
               case Seq(x, y) =>
-                val kind = if (x.tpe == DoubleType) Java.Lang.MathIntrinsic.D_POW else Java.Lang.MathIntrinsic.F_POW
+                val kind = if (x.tpe == DoubleType) MI.D_POW else MI.F_POW
                 state(e) = MathIntrinsic(kind)(x, y)
             }
 
-          case CHIR.Intrinsic.Kind.Sin =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_SIN)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Cos =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_COS)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Log =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_LOG)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Ceil =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_CEIL)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Floor =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_FLOOR)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Log10 =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_LOG10)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Log2 =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_LOG2)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Exp =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_EXP)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Exp2 =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_EXP2)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.Trunc =>
-            e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_TRUNC)(x)
-            }
-
-          case CHIR.Intrinsic.Kind.PowI =>
-            e.args.map(state.apply) match {
-              case Seq(x, n) => state(e) = PowI(x, n)
-            }
-
-          case CHIR.Intrinsic.Kind.Abs | CHIR.Intrinsic.Kind.Fabs =>
+          case IK.Sin =>
             e.args.map(state.apply) match {
               case Seq(x) =>
-                state(e) = Abs(x)
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_SIN, MI.F_SIN, x)
+            }
+
+          case IK.Cos =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_COS, MI.F_COS, x)
+            }
+
+          case IK.Log =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_LOG, MI.F_LOG, x)
+            }
+
+          case IK.Ceil =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_CEIL, MI.F_CEIL, x)
+            }
+
+          case IK.Floor =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_FLOOR, MI.F_FLOOR, x)
+            }
+
+          case IK.Log10 =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_LOG10, MI.F_LOG10, x)
+            }
+
+          case IK.Log2 =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_LOG2, MI.F_LOG2, x)
+            }
+
+          case IK.Exp =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_EXP, MI.F_EXP, x)
+            }
+
+          case IK.Exp2 =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_EXP2, MI.F_EXP2, x)
+            }
+
+          case IK.Trunc =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = floatMathIntrinsic(sig, MI.D_TRUNC, MI.F_TRUNC, x)
+            }
+
+          case IK.PowI =>
+            e.args.map(state.apply) match {
+              case Seq(x, n) =>
+                state(e) = PowI(x, BitFieldExtract.SignExtend(n))
+            }
+
+          case IK.Abs =>
+            e.args.map(state.apply) match {
+              case Seq(x) => state(e) = Abs(x)
+            }
+
+          case IK.Fabs =>
+            e.args.map(state.apply) match {
+              case Seq(x) =>
+                val ValueSig(sig) = e.args.head
+                state(e) = sig match {
+                  case SignatureType.Float16 => And(x, IConst(0x7fff))
+                  case _                     => Abs(x)
+                }
             }
 
           case CHIR.Intrinsic.Kind.CPointerRead =>
@@ -2332,7 +2378,7 @@ trait CHIRParser
           case v: CHIR.NullLiteral => if (resolver.typeSig(e.resultTpe).isTraceableReference) Null() else intConst(0, v)
           case v: CHIR.IntLiteral => intConst(v.value, v)
           case v: CHIR.FloatLiteral => v.tpe match {
-            case CHIR.BuiltinType.Float16 => IConst(java.lang.Float.floatToRawIntBits(v.value.toFloat)) // TODO: proper Float16
+            case CHIR.BuiltinType.Float16 => IConst(isa12.Float16.bits(v.value))
             case CHIR.BuiltinType.Float32 => FConst(v.value.toFloat)
             case CHIR.BuiltinType.Float64 => DConst(v.value)
           }

@@ -16,6 +16,7 @@ import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{ConstIndexFieldRefe
 import com.huawei.excelsior.jet.assembler.cbc.Local.*
 import com.huawei.excelsior.jet.assembler.cbc.Register.*
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR.{IR1, IR2}
+import com.huawei.excelsior.jet.assembler.cbc.isa12
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector
 import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler.{LoadAccessKind, Saturating, StoreAccessKind}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Assembler.FloatMathOperaions.*
@@ -37,6 +38,7 @@ import com.huawei.excelsior.jet.compiler.options.BoolOption.*
 import com.huawei.excelsior.jet.compiler.symlevel.*
 import com.huawei.excelsior.jet.compiler.symlevel.SignatureType.{OptionLikeEnum, TypeVariable, fromSymType}
 import com.huawei.excelsior.jet.compiler.types.ReferenceTypes.ReferenceType
+import com.huawei.excelsior.jet.util.ScalaCollections.singleElement
 import xscala.io.ByteBuffer
 
 import scala.PartialFunction.condOpt
@@ -330,6 +332,22 @@ trait CodeGeneratorCBC extends CodeGenerator with XSitesToolboxCBC with DebugGen
 
             case _ => shouldNotReachHere(s"source or dest resource wasn't matched to any reg: (${cast.resource}, ${arg.resource})")
           }
+
+        case ValueConvert(F16, F32, arg) =>
+          val FReg(to) = cast
+          val IReg(from) = arg
+          asm.movi2f(to, from, isa12.Assembler.Width.W16)
+          asm.convert(F32, F16, to, to)
+
+        case ValueConvert(F32, F16, arg) =>
+          val IReg(to) = cast
+          val FReg(from) = arg
+          val tmp: FR = singleElement(cast.spoiled) match {
+            case r: FR => r
+            case _ => shouldNotReachHere(s"expected an FP temporary for $cast")
+          }
+          asm.convert(F16, F32, tmp, from)
+          asm.movf2i(to, tmp, isa12.Assembler.Width.W16)
 
         case ValueConvert(fromType, toType, arg) =>
           (cast, arg) match {
@@ -638,16 +656,16 @@ trait CodeGeneratorCBC extends CodeGenerator with XSitesToolboxCBC with DebugGen
       (x.kind, x, x.argsSeq) match {
         case (F_ABS | D_ABS,   FReg(dst), Seq(FReg(src))) => asm.fabs(dst, src, width)
         case (F_SQRT | D_SQRT, FReg(dst), Seq(FReg(src))) => asm.fsqrt(dst, src, width)
-        case (D_SIN, FReg(dst), Seq(FReg(src))) => asm.fmathunary(SIN, width, dst, src)
-        case (D_COS, FReg(dst), Seq(FReg(src))) => asm.fmathunary(COS, width, dst, src)
-        case (D_LOG, FReg(dst), Seq(FReg(src))) => asm.fmathunary(LOG, width, dst, src)
-        case (D_CEIL, FReg(dst), Seq(FReg(src))) => asm.fmathunary(CEIL, width, dst, src)
-        case (D_FLOOR, FReg(dst), Seq(FReg(src))) => asm.fmathunary(FLOOR, width, dst, src)
-        case (D_LOG10, FReg(dst), Seq(FReg(src))) => asm.fmathunary(LOG10, width, dst, src)
-        case (D_LOG2, FReg(dst), Seq(FReg(src))) => asm.fmathunary(LOG2, width, dst, src)
-        case (D_EXP, FReg(dst), Seq(FReg(src))) => asm.fmathunary(EXP, width, dst, src)
-        case (D_EXP2, FReg(dst), Seq(FReg(src))) => asm.fmathunary(EXP2, width, dst, src)
-        case (D_TRUNC, FReg(dst), Seq(FReg(src))) => asm.fmathunary(TRUNC, width, dst, src)
+        case (F_SIN | D_SIN, FReg(dst), Seq(FReg(src))) => asm.fmathunary(SIN, width, dst, src)
+        case (F_COS | D_COS, FReg(dst), Seq(FReg(src))) => asm.fmathunary(COS, width, dst, src)
+        case (F_LOG | D_LOG, FReg(dst), Seq(FReg(src))) => asm.fmathunary(LOG, width, dst, src)
+        case (F_CEIL | D_CEIL, FReg(dst), Seq(FReg(src))) => asm.fmathunary(CEIL, width, dst, src)
+        case (F_FLOOR | D_FLOOR, FReg(dst), Seq(FReg(src))) => asm.fmathunary(FLOOR, width, dst, src)
+        case (F_LOG10 | D_LOG10, FReg(dst), Seq(FReg(src))) => asm.fmathunary(LOG10, width, dst, src)
+        case (F_LOG2 | D_LOG2, FReg(dst), Seq(FReg(src))) => asm.fmathunary(LOG2, width, dst, src)
+        case (F_EXP | D_EXP, FReg(dst), Seq(FReg(src))) => asm.fmathunary(EXP, width, dst, src)
+        case (F_EXP2 | D_EXP2, FReg(dst), Seq(FReg(src))) => asm.fmathunary(EXP2, width, dst, src)
+        case (F_TRUNC | D_TRUNC, FReg(dst), Seq(FReg(src))) => asm.fmathunary(TRUNC, width, dst, src)
         case (F_POW | D_POW,   FReg(dst), Seq(FReg(l), FReg(r))) => asm.fpow(width, dst, l, r)
       }
     }

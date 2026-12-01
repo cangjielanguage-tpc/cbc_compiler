@@ -98,13 +98,8 @@ trait LoweringCBC extends LoweringArch64 with PreLoweringCBC { self: Universe wi
   override private [lowering] def procForMathIntrinsic(node: MathIntrinsic): Option[symlevel.Method] = {
     import Java.Lang.MathIntrinsic.*
     node.kind match {
-      case D_SQRT | F_SQRT => None
-      case D_ABS | F_ABS => None
-      case D_POW | F_POW => None
-      case D_SIN | D_COS | D_LOG => None
-      case D_CEIL | D_FLOOR => None
-      case D_EXP | D_LOG10 | D_LOG2 | D_EXP2 | D_TRUNC => None
-      case _ => super.procForMathIntrinsic(node)
+      case D_TAN | D_ASIN | D_ACOS | D_ATAN | D_RINT | D_ATAN2 | D_REM1 | D_REM | F_REM => super.procForMathIntrinsic(node)
+      case _ => None
     }
   }
 

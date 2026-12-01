@@ -1044,8 +1044,9 @@ private[lowering] trait MiscOps extends Toolbox { self: Universe =>
     }
   }
 
-  private [lowering] def procForMathIntrinsic(node: MathIntrinsic): Option[Method] =
+  private [lowering] def procForMathIntrinsic(node: MathIntrinsic): Option[Method] = {
     Some(env.getRTSProc(node.kind.rtProc))
+  }
 
   private [lowering] final def lowerMathIntrinsic(node: MathIntrinsic): Node =
     DirectCall(procForMathIntrinsic(node).get)(node.argsSeq: _*)

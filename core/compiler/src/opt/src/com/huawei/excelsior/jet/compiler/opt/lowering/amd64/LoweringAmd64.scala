@@ -9,7 +9,7 @@
 package com.huawei.excelsior.jet.compiler.opt.lowering.amd64
 
 import com.huawei.excelsior.jet.compiler.bytecode.ArithOp
-import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
+import com.huawei.excelsior.common.CodeHelpers.{notImplemented, shouldNotReachHere}
 import com.huawei.excelsior.jet.assembler.AsmType
 import com.huawei.excelsior.jet.assembler.AsmType.*
 import com.huawei.excelsior.jet.compiler.bytecode.ArithOp.{LSL, ASR, LSR}
@@ -91,6 +91,8 @@ trait LoweringAmd64 extends LoweringArch64 with PreLoweringAmd64 { self: Univers
     node.kind match {
       case D_ASIN | D_ACOS | D_EXP | D_POW | D_CEIL | D_FLOOR
            | D_SIN | D_COS | D_TAN | D_ATAN | D_RINT => super.procForMathIntrinsic(node)
+      case F_SIN | F_COS | F_LOG | F_CEIL | F_FLOOR | F_LOG10 | F_LOG2 | F_EXP | F_EXP2 | F_TRUNC =>
+        notImplemented(s"${node.kind} math intrinsic")
       case _ => None
     }
   }

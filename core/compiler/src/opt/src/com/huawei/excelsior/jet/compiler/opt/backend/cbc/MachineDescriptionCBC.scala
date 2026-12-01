@@ -179,6 +179,11 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
   /////////////////////////////////////////////////////////////////////////////
 
+  override protected def temporalRegistersAmount(node: Node, file: RegFile): Int = (node, file) match {
+    case (ValueConvert(AsmType.F32, AsmType.F16, _), FREG) => 1
+    case _ => super.temporalRegistersAmount(node, file)
+  }
+
   override protected def volatileRegistersOnAnyExit(node: Node, file: RegFile): ResourceSet = (node match {
     case cp: CopyStructureCBC if file == IREG => {
       if      (cp.hasComplexDst && cp.hasComplexSrc) stdTmp1StdTmp2Set
