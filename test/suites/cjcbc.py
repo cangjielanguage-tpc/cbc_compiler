@@ -8,7 +8,22 @@ from runner_lib import run_in_toolchain
 # std packages given to cbc-compiler as CHIR inputs (colon-separated, in
 # dependency order). Only these are lowered into the test's cbc; everything
 # else stays AOT. Extend via CBC_STD_PKGS.
-DEFAULT_STD_PKGS = "std.core"
+#
+# The basic CBC std package set: all packages used by the tests must be in
+# CBC form - mixing CBC and AOT packages leads to hard-to-diagnose resolution
+# errors (e.g. "typedef mismatch"), so keep every dependency here.
+# Package set and order follow the inter-package dependencies read from the
+# toolchain CHIRs plus the std imports used by the test corpus:
+# - std.core - the base;
+# - std.overflow, std.ref, std.convert - referenced by most packages;
+# - std.math, std.math.numeric - math intrinsics and functions;
+# - std.collection, std.io, std.time, std.posix - required by fs/env/sync;
+# - std.fs, std.sync, std.env, std.process - fs/env (exit hooks) and sync;
+# - std.runtime - gc API (thread/memory/gc intrinsics are stubbed with
+#   constants in the compiler).
+DEFAULT_STD_PKGS = ("std.core:std.overflow:std.ref:std.convert:std.math:"
+                    "std.math.numeric:std.collection:std.io:std.time:std.posix:"
+                    "std.fs:std.sync:std.env:std.process:std.runtime")
 # Foreign libs resolving the @C symbols referenced by the CBC std packages:
 # the Cangjie runtime itself. std.core @C externs implemented in the engine
 # (e.g. the atexit list hooks) resolve through the engine image, which the

@@ -44,9 +44,19 @@ def load_excludes() -> list[str]:
 def matches(test_id: TestIdentifier, pattern: str) -> bool:
     # A mode pattern has two `::` separators (suite + mode); a whole-test
     # pattern has one (suite only).
-    if pattern.count("::") >= 2:
-        return fnmatch.fnmatch(str(test_id), pattern)
-    return fnmatch.fnmatch(f"{test_id.suite_name}::{test_id.test_name}", pattern)
+    # The cjcbc suite re-runs the cj test sources (with std compiled to CBC),
+    # so every cj exclusion applies to the cjcbc suite as well.
+    suite_names = [test_id.suite_name]
+    if test_id.suite_name == "cjcbc":
+        suite_names.append("cj")
+    for suite_name in suite_names:
+        if pattern.count("::") >= 2:
+            candidate = f"{suite_name}::{test_id.test_name}::{test_id.mode}"
+        else:
+            candidate = f"{suite_name}::{test_id.test_name}"
+        if fnmatch.fnmatch(candidate, pattern):
+            return True
+    return False
 
 
 def excluded(test_id: TestIdentifier, patterns: list[str]) -> bool:
