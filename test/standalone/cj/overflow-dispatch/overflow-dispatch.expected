@@ -1,0 +1,10 @@
+chk add i64 None
+chk add i8 None
+chk sub i64 None
+chk mul i64 None
+chk inc i64 None
+chk dec i64 None
+chk neg i64 None
+chk add i64 Some(27)
+chk sub i8 Some(7)
+0
