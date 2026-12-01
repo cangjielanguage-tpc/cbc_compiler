@@ -409,7 +409,15 @@ object CbcFileEncoderAdapter {
 
   private def isVirtual(method: Method): Boolean = {
     val vtable = method.getDeclaringClass.getCHIRVTable
-    vtable != null && vtable.extDefs.exists(_.funcTable.exists(_.impl.contains(method)))
+    vtable != null && vtable.extDefs.exists(_.funcTable.exists { e =>
+      // A method is part of the method table either when it is an implementation
+      // of a vtable entry, or when its name spells a vtable entry: the parser
+      // creates several alias methods (named with the overflow-strategy prefixes
+      // `~`, `&`, `%`) for a single canonical operator func, and all of them must
+      // be visible to the runtime method table so that interface dispatch can
+      // resolve spelled overflow operator slots (see CHIRParser overflow invoke).
+      e.impl.contains(method) || e.name == method.getName
+    })
   }
 
 }

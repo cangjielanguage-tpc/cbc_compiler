@@ -1355,7 +1355,20 @@ trait CHIRParser
 
         // TODO: unify logic with calcMethodRef?
         val refClass = asClassType(refType)
-        val method = entry.impl.getOrElse(refClass.findDeclaredMethodOrNull(xstr(name), gsig))
+        // The chir vtable entry of an overflow operator is spelled with the
+        // overflow-strategy prefix (`~`, `&`, `%`), while `entry.impl` is
+        // whichever alias method happened to be bound to the canonical
+        // operator func last (always the %-spelled one). Resolve the target
+        // by the entry's own spelling, so that e.g. a throwing call site
+        // dispatches through the `~+` slot whose implementation raises
+        // OverflowException (mirrors cjc UpdateOperatorVTable behavior).
+        val method = if (altName.nonEmpty) {
+          Option(refClass.findDeclaredMethodOrNull(xstr(entry.name), gsig))
+            .orElse(entry.impl)
+            .getOrElse(refClass.findDeclaredMethodOrNull(xstr(name), gsig))
+        } else {
+          entry.impl.getOrElse(refClass.findDeclaredMethodOrNull(xstr(name), gsig))
+        }
 
         val mak = if (isStatic) {
           MAK.STATIC_VIRTUAL
