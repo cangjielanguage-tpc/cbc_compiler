@@ -744,7 +744,8 @@ trait CangjieNodes { self: Universe =>
     case class Proto private[AssignGeneric](base: SignatureType)
       extends FixedArgs[AssignGeneric](ControlType, MemoryType, AddrType, TRefType, TRefType)(VoidType)
         with ControlMemoryTagged[AssignGeneric] {
-      assert(base.isVariableSizeType, base)
+      // Both operands are boxes; specialized virtual bridges also copy fixed-size payloads.
+      assert(base.isVariableSizeType || base.isRecord || base.isInstanceOf[SignatureType.OptionLikeEnum], base)
 
       def newInstance() = new AssignGeneric(this)
     }

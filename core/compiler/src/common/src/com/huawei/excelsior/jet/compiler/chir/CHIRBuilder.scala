@@ -251,6 +251,26 @@ object CHIRBuilder {
       None
     }
 
+    def findOverrideRetByValType(d: CHIR.CustomTypeDef, m: CHIR.Func): Option[SignatureType] = {
+      for {
+        t <- d.vtables
+        (s, i) <- t.vMethods.zipWithIndex
+        if s.instance == m
+      } {
+        val idef = t.srcParentType.typeDef
+        val funcType = idef.vtables.find(_.srcParentType.typeDef == idef).get.vMethods(i).instance.tpe
+        val retType = resolver.functionSig(funcType, hasReceiver = false)._1.returnType
+        val params = resolver.typeSig(t.srcParentType) match {
+          case t: SignatureType.InstantiatedType => t.instantiatedTypeParameters
+          case _                                 => Seq.empty
+        }
+        val specialized = retType.instantiate(params, Seq.empty)
+        // A bridge's explicit Box result must not change the inherited sret storage.
+        return ABI.virtualBridgeRetByValType(retType, specialized)
+      }
+      None
+    }
+
     def fillMethods(symType: SymClassType, d: CHIR.CustomTypeDef, typeSig: SignatureType): Unit = {
       val rcvSig = typeSig match {
         case typeSig: SignatureType.OptionLikeEnum if typeSig.someType.isTypeVariable => SignatureType.Box(typeSig)
@@ -283,6 +303,11 @@ object CHIRBuilder {
         }
 
         val hasRetByVal = findOverrideReturnType(d, m).exists(_.isTypeVariable)
+        val overrideRetByValType = if (m.body.nonEmpty && sig.returnType.isInstanceOf[SignatureType.Box]) {
+          findOverrideRetByValType(d, m)
+        } else {
+          None
+        }
 
         val vtableNames = (name +: resolver.findVTableMethods(m).map(_.name)).distinct
 
@@ -296,7 +321,7 @@ object CHIRBuilder {
             val mutLinkageName = resolver.mutWithoutTI(linkageName)
             builder.addMethod(symType, mutName, sig, mutLinkageName, modifiers.value, genericInfo,
               ABI.Description(rcvParam, hasMutParam, hasThisTypeInfoParam,
-                isCFunc = false, hasOuterTypeInfo, hasRetByVal, genericFuncParamsCount),
+                isCFunc = false, hasOuterTypeInfo, hasRetByVal, genericFuncParamsCount, overrideRetByValType),
               m.sourceFile, resolver.sourceFullName(m))
           }
 
@@ -307,7 +332,7 @@ object CHIRBuilder {
           val wrappers = vtableNames map { vtableName =>
             builder.addMethod(symType, vtableName, sig, wrapperLinkageName, wrapperModifiers.value, genericInfo,
               ABI.Description(wrapperReceiver, wrapperHasMutParam, hasThisTypeInfoParam,
-                isCFunc = false, hasOuterTypeInfo, hasRetByVal, genericFuncParamsCount),
+                isCFunc = false, hasOuterTypeInfo, hasRetByVal, genericFuncParamsCount, overrideRetByValType),
               m.sourceFile, resolver.sourceFullName(m))
           }
 
@@ -324,7 +349,7 @@ object CHIRBuilder {
           val symMethods = vtableNames map { vtableName =>
             builder.addMethod(symType, vtableName, sig, linkageName, modifiers.value, genericInfo,
               ABI.Description(rcvParam,
-                hasMutParam, hasThisTypeInfoParam, isCFunc = false, hasOuterTypeInfo, hasRetByVal = hasRetByVal, genericFuncParamsCount),
+                hasMutParam, hasThisTypeInfoParam, isCFunc = false, hasOuterTypeInfo, hasRetByVal = hasRetByVal, genericFuncParamsCount, overrideRetByValType),
               m.sourceFile, resolver.sourceFullName(m))
           }
           for (symMethod <- symMethods) {

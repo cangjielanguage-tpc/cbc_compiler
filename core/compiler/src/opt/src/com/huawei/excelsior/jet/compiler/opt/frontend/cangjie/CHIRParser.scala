@@ -2465,7 +2465,7 @@ trait CHIRParser
                 val ti = loadTypeInfo(t.base)
                 val box = if (value.tpe.isTraceableRefType) value else createBox(t.base, value)
                 AssignGeneric(t.base)(ti, retByVal, box)
-                retByVal
+                if (retType.isInstanceOf[SignatureType.Box]) value else retByVal
 
               case SignatureType.Address =>
                 // Type variable
@@ -2476,8 +2476,13 @@ trait CHIRParser
 
               case _ =>
                 assert(abiRetValType.isRecord)
-                copy(abiRetValType, retByVal, state(r.get))
-                retByVal
+                val value = state(r.get)
+                val record = retType match {
+                  case t: SignatureType.Box => UnboxRec(t.base)(loadTypeInfo(t.base), value)
+                  case _ => value
+                }
+                copy(abiRetValType, retByVal, record)
+                if (retType.isInstanceOf[SignatureType.Box]) value else retByVal
             }
           } else {
             r.get match {
@@ -2626,6 +2631,11 @@ trait CHIRParser
                 base
               }
           }
+        } else if (targetType.isInstanceOf[SignatureType.OptionLikeEnum] &&
+                   (e.isInstanceOf[CHIR.UnboxToValue] || e.isInstanceOf[CHIR.UnboxToRef])) {
+          // A nullable option is reference-shaped, but its explicit CHIR box still
+          // contains a payload slot. Do not treat unboxing as a reference cast.
+          Unbox(targetType)(loadTypeInfo(targetType), base)
         } else if (targetType.isTraceableReference) {
           if (base.tpe.isTraceableRefType) {
             base
@@ -2945,6 +2955,7 @@ trait CHIRParser
           case t: SignatureType.Box =>
             // Variable-sized type
             retType match {
+              case _: SignatureType.Box => abiRetVal
               case rt: SignatureType.OptionLikeEnum if rt.isNullableOption =>
                 Unbox(retType)(loadTypeInfo(retType), abiRetVal)
               case _ if retType.isVariableSizeType =>
@@ -2970,7 +2981,10 @@ trait CHIRParser
 
           case _ =>
             assert(abiRetValType.isRecord)
-            abiRetVal
+            retType match {
+              case t: SignatureType.Box => createBox(t.base, abiRetVal)
+              case _ => abiRetVal
+            }
         }
       } else {
         call

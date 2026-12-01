@@ -108,10 +108,24 @@ object ABI {
     isCFunc: Boolean = false,
     hasOuterTypeInfo: Boolean = false,
     hasRetByVal: Boolean = false,
-    genericFuncParamsCount: Int = 0)
+    genericFuncParamsCount: Int = 0,
+    overrideRetByValType: Option[SignatureType] = None)
 
   def makeABISigType(sig: SignatureType)(implicit typeProvider: TypeProvider): SignatureType = {
     if (sig.isVariableSizeType) SignatureType.Box(sig) else sig
+  }
+
+  /** Preserve inherited return storage when CHIR inserts an explicit boxed bridge result. */
+  def virtualBridgeRetByValType(original: SignatureType, specialized: SignatureType)(implicit typeProvider: TypeProvider): Option[SignatureType] = {
+    if (original.isTypeVariable) {
+      None
+    } else if (original.isVariableSizeType) {
+      Some(SignatureType.Box(specialized))
+    } else if (original.isRecord) {
+      Some(specialized)
+    } else {
+      None
+    }
   }
 
   /** Creates ABI signature from source one. It may include hidden params and/or receiver.
@@ -173,6 +187,7 @@ object ABI {
     
     if (!desc.isCFunc) {
       sigReturnType match {
+        case _ if desc.overrideRetByValType.nonEmpty            => specialParamMap(RetByVal) = desc.overrideRetByValType.get
         case rt if desc.hasRetByVal                            => specialParamMap(RetByVal) = if (isStandalone) SignatureType.Address else rt
         case rt: (TypeVariable | SignatureType.Box)            => specialParamMap(RetByVal) = if (isStandalone) SignatureType.Address else rt
         case rt if rt.isVariableSizeType                       => specialParamMap(RetByVal) = if (isStandalone) SignatureType.Box(rt) else SignatureType.Address // TODO: allow `rt` here instead

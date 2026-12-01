@@ -91,6 +91,27 @@ class ABISignatureSuite extends CompilerSuite with TypesToolbox {
   val recVSTOpt = coreOption.instantiate(Seq(recVST), Seq.empty)
   val recVSTIntOpt = coreOption.instantiate(Seq(recVSTInt), Seq.empty)
 
+  test("virtual bridges preserve carrier, record, and bare-variable return storage") {
+    ABI.virtualBridgeRetByValType(coreOption, coreObjectOpt) shouldBe Some(Box(coreObjectOpt))
+    ABI.virtualBridgeRetByValType(coreOption, coreOption.instantiate(Seq(Int64), Seq.empty)) shouldBe
+      Some(Box(coreOption.instantiate(Seq(Int64), Seq.empty)))
+    ABI.virtualBridgeRetByValType(recVST, recVSTInt) shouldBe Some(Box(recVSTInt))
+    ABI.virtualBridgeRetByValType(recFST, recFSTInt) shouldBe Some(recFSTInt)
+    ABI.virtualBridgeRetByValType(ctv(0), Int64) shouldBe None
+    ABI.virtualBridgeRetByValType(coreObject, coreObject) shouldBe None
+  }
+
+  for (storage <- Seq(Box(coreObjectOpt), recFSTInt)) {
+    test(s"boxed bridge result retains inherited sret parameter $storage") {
+      val result = Box(if (storage.isInstanceOf[Box]) coreObjectOpt else recFSTInt)
+      val sourceSig = MethodSignature()(result)
+      val (abiSig, specialParams) = ABI.makeABISignature(sourceSig,
+        ABI.Description(overrideRetByValType = Some(storage)))
+      abiSig shouldBe MethodSignature(storage)(result)
+      specialParams shouldBe SpecialParamSet(Seq(RetByVal))
+    }
+  }
+
   for (
     ((sig, abiSig), pos) <- Seq(
       tp(CPointer(Int64), CPointer(Int64)),
