@@ -98,12 +98,12 @@ trait CbcSymbolAdapter extends SymbolAdapter {
       val signature = if (symbol.methodType.areVarArgsInitialized) {
         val vaLabel = CbcFileFormat.BuiltinSignature.VarArgLabel
         val sig = symbol.methodType.signature
-        val sig0 = sig.copy(returnType = ABI.makeABISigType(sig.returnType), parameterTypes = sig.parameterTypes.map(ABI.makeABISigType))
+        val abiSig = sig.copy(returnType = ABI.makeABISigType(sig.returnType), parameterTypes = sig.parameterTypes.map(ABI.makeABISigType))
           .instantiate(cparams, Seq.empty)
-        val params  = sig0.parameterTypes.take(mt.firstVarArg).map(_.toCbc) 
-          ++ Seq(vaLabel) 
-          ++ sig0.parameterTypes.drop(mt.firstVarArg).map(_.toCbc)
-        CbcFileFormat.Functional(params, sig0.returnType.toCbc)
+        val params  = abiSig.parameterTypes.take(mt.firstVarArg).map(_.toCbc)
+          ++ Seq(vaLabel)
+          ++ abiSig.parameterTypes.drop(mt.firstVarArg).map(_.toCbc)
+        CbcFileFormat.Functional(params, abiSig.returnType.toCbc)
       } else {
         val sig = symbol.method.getSignature
         sig.copy(returnType = ABI.makeABISigType(sig.returnType), parameterTypes = sig.parameterTypes.map(ABI.makeABISigType))
