@@ -10,9 +10,8 @@ from runner_lib import run_in_toolchain
 # else stays AOT. Extend via CBC_STD_PKGS.
 DEFAULT_STD_PKGS = "std.core"
 # Foreign libs resolving the @C symbols referenced by the CBC std packages:
-# the Cangjie runtime itself. std.core @C externs implemented in the engine
-# (e.g. the atexit list hooks) resolve through the engine image, which the
-# engine adds to the foreign-libs search base itself.
+# the Cangjie runtime itself. stdFFI supplies the std package native helpers,
+# including the atexit list hooks, and is added to foreign libs by the compiler.
 DEFAULT_FOREIGN_LIBS = "cangjie-runtime"
 
 
@@ -27,6 +26,10 @@ class CjCbcStdTestSuite(CjTestSuite):
     """
 
     SUITE = "cjcbc"
+
+    def _launcher_command(self, wdir: Path, name: str) -> str:
+        # CBC builtins avoid the launcher's eager AOT stdlib loading.
+        return f'launcher --cbc-only "{wdir}/{name}.cbc"'
 
     async def _link(self, wdir: Path, name: str, mode: str, log_io: io.StringIO,
                     aot_names: list[str], native_names: list[str], int_chir_files: list[str]) -> int:
