@@ -536,8 +536,13 @@ trait CHIRParser
         val (sig, _, _, _) = resolver.functionSig(f.tpe, hasReceiver = !isStatic)
         val method = declClass.findDeclaredMethodOrNull(xstr(resolver.symName(f)), sig)
         assert(method != null, s"cannot find method for function value ${resolver.symName(f)}")
-        assert(method.isCangjieForeign)
-        SymbolAddress(method)
+        if (method.isCangjieCFFIWrapper) {
+          // TODO: support proper CFFI wrappers
+          IntegralConst(AddrType)(0xBAADADD8)
+        } else {
+          assert(method.isCangjieForeign)
+          SymbolAddress(method)
+        }
       }
     }
 
@@ -1471,6 +1476,9 @@ trait CHIRParser
         }
 
         val n = (from, to) match {
+          case _ if from == to =>
+            value
+
           case (from: (Reference | InstantiatedReference | TypeVariable), to: (Reference | InstantiatedReference)) =>
             // TODO: remove this case when numeric cast will handle only *numeric* types
             CheckCast(to, trusted = true)(value)
@@ -1643,6 +1651,10 @@ trait CHIRParser
             self.Void()
 
           case (_: CPointer, _: VArray) =>
+            ReinterpretCast(fromTpe, toTpe)(value)
+
+          case (from: Tuple, to: Tuple) =>
+            assert(from.params.size == to.params.size, s"$from -> $to")
             ReinterpretCast(fromTpe, toTpe)(value)
 
           case _ => notImplemented(s"cast from ${from.toJETSignature} to ${to.toJETSignature}")
@@ -2096,7 +2108,7 @@ trait CHIRParser
             require(e.args.isEmpty)
             // Runtime allocates the result RawArray<ThreadSnapshotInfo> itself
             val resultType = resolver.typeSig(e.resultTpe).asInstanceOf[SignatureType.CangjieArray]
-            val stackTraceType = SignatureType.CangjieArray(ReferenceType.cangjieStdCoreStackTraceData.sigType)
+            val stackTraceType = SignatureType.CangjieArray(ReferenceType.cangjieStdCoreStackTraceDataSig)
             // TypeInfo of the ArrayRef<UInt8> to store strings (thread/class/method/file name)
             val charArrayType = SignatureType.CangjieArray(SignatureType.UInt8)
             state(e) = CJIntrinsic.dumpAllThreadsInfo(resultType)(
@@ -2105,7 +2117,7 @@ trait CHIRParser
           case CHIR.Intrinsic.Kind.DumpCurrentThreadInfo =>
             require(e.args.isEmpty)
             val recordType = resolver.typeSig(e.resultTpe)
-            val stackTraceType = SignatureType.CangjieArray(ReferenceType.cangjieStdCoreStackTraceData.sigType)
+            val stackTraceType = SignatureType.CangjieArray(ReferenceType.cangjieStdCoreStackTraceDataSig)
             // TypeInfo of the ArrayRef<UInt8> to store strings (thread/class/method/file name)
             val charArrayType = SignatureType.CangjieArray(SignatureType.UInt8)
             val sret = StackAlloc.Local(recordType, workaroundForNonZeroedTraceableRecords = true)
@@ -2375,6 +2387,7 @@ trait CHIRParser
             case CHIR.BuiltinType.Unit | CHIR.BuiltinType.Nothing => IntegralConst(AddrType)(v)
             case _: CHIR.CustomType | _: CHIR.VArrayType | _: CHIR.TupleType |
                  _: CHIR.CPointerType => IntegralConst(AddrType)(v)
+            case CHIR.BuiltinType.CString => IntegralConst(AddrType)(v)
             case t: CHIR.GenericType =>
               // std.unittest assertion macros might produce this garbage
               assert(v == 0, t.identifier)
@@ -2877,6 +2890,18 @@ trait CHIRParser
         (_args.headOption, _paramTypes.headOption, _args.tail, _paramTypes.tail)
       }
 
+      lazy val nonMutReceiver = receiver.map {
+        case rcv: Param if rootMethod.hasMutRecordParameter && rootMethod.getMutRecordArgIdx == rcv.num =>
+          val rcvType = receiverType.get
+          val field = createNoneReferenceNode(SignatureType.Tuple(Seq(rcvType)), rcvType)
+          if (rcvType.isVariableSizeType) {
+            LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field, loadTypeInfo(rcvType))
+          } else {
+            LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field)
+          }
+        case rcv => rcv
+      }
+
       lazy val mutReceiver = receiver.map { rcv =>
         if (rcv.tpe.isTraceableRefType) {
           assert(receiverType.get.isVariableSizeType)
@@ -2956,13 +2981,13 @@ trait CHIRParser
           }
 
           Seq(abiRetVal)
-        case Receiver => receiver.map(adjustArg(_, receiverType.get, target.methodType.parameterType(target.methodType.getReceiverArgIdx))) ensuring (_.nonEmpty)
+        case Receiver => nonMutReceiver.map(adjustArg(_, receiverType.get, target.methodType.parameterType(target.methodType.getReceiverArgIdx))) ensuring (_.nonEmpty)
         case SMutRecord => Seq(mutReceiver.get)
         case SMutObject => Seq(DerivedPtr.Proxy(mutReceiver.get))
         case OuterTypeInfo =>
           val t = outerTypeInfo.get
           if (t.isCangjieClosure) {
-            Seq(ThisTypeInfoBy(receiver.get))
+            Seq(ThisTypeInfoBy(nonMutReceiver.get))
           } else {
             Seq(loadTypeInfo(t))
           }
