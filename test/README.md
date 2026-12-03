@@ -9,7 +9,13 @@ sources live under `standalone/`):
 - `asm` (CBC assembly via `cbc-asm`);
 - `hotfix` (cj sources rebuilt as hotfix patches, `default` + `O2` modes);
 - `cjcbc` (cj sources with the std packages lowered from the toolchain
-  CHIRs into the test's cbc instead of the AOT std library).
+  CHIRs into the test's cbc instead of the AOT std library; runs with
+  `launcher -c` to disable eager AOT stdlib loading and use CBC builtins).
+
+The launcher locates `libstdFFI`, the native std helpers, through its runtime
+search path for `<toolchain>/lib`. Packages not supplied as CHIR inputs can
+still introduce AOT dependencies. `CBC_STD_PKGS` selects the CHIR packages
+(colon-separated, default `std.core`).
 
 A new suite is a module in `suites/` defining a `TestSuite` subclass (from
 `runner_lib`) that implements async `discover` / `build` / `run`, added to
