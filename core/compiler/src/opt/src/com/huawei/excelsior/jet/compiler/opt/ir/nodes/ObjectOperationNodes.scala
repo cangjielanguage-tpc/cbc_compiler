@@ -15,6 +15,7 @@ import com.huawei.excelsior.common.Environment
 import com.huawei.excelsior.jet.assembler
 import com.huawei.excelsior.jet.assembler.AsmType
 import xscala.util.StringOps.asciiCapitalize
+import com.huawei.excelsior.jet.compiler.opt.frontend.cangjie.CHIRIntrinsics.CJIntrinsicType
 import com.huawei.excelsior.jet.compiler.opt.ir.{Nodes, Tag, Universe}
 import com.huawei.excelsior.jet.compiler.symlevel.{BitcodeMethodReference, CallKind, Field, Method, MethodReference, MethodReferenceAccessKind, MethodType, SignatureType, TypeKind, ClassType as SymClassType, Type as SymType}
 import com.huawei.excelsior.jet.compiler.{Domain, Env, PreparationKind, RTConst, RTSProc, StatsKind, symlevel}

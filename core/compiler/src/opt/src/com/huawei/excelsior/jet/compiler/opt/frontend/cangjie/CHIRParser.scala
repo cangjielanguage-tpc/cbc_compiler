@@ -41,6 +41,7 @@ trait CHIRParser
   extends UCEComponent
      with ConstBranchElimination
      with CangjieParsingCleanup
+     with CHIRIntrinsics
      with DCEComponent
      with HLIRNodes
      with ContextTypesRecalculation
