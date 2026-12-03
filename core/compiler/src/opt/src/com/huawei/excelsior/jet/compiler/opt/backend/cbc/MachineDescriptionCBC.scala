@@ -257,7 +257,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       | LoadMemory | StoreMemory | InitStringRecord | ThisTypeInfoCBC | ThisTypeInfoByCBC
       | GetFieldSeqRef | GetStaticFieldSeqRef
       | LoadTypeInfo | LoadTypeInfoGeneric | GenericTypeArg | Box | Unbox | UnboxRec | UnboxLea
-      | SpawnFuture | SpawnClosure
+      | SpawnClosure
       | OptionTagGeneric | OptionPayloadGeneric | NewNoneOptionGeneric | NewSomeOptionGeneric | SaveCallRefTypeInfo
       | AssignGeneric | InstanceOfGeneric | NewGeneric
       | TypeSize | TypeAlign | TypeSizeGeneric | TypeAlignGeneric
@@ -273,7 +273,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
     case _: (NewArrayFill | ArrayStoreCheck | ArrayFill
       | CheckCast | BitcodeDeferred.CheckCast
-      | CoverageCounter | Call | ZeroRefs
+      | CoverageCounter | Call | SpawnFuture | ZeroRefs
       | UniversalGeneric
       | CFuncWrapperAddr | FieldAddr | InitObj | StackZeroing) => false
   }
