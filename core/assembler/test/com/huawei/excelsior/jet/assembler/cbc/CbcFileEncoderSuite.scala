@@ -8,11 +8,12 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, Functional}
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, Functional, SynchronizationKind, SynchronizationLayout}
 import org.scalatest.funsuite.AnyFunSuite
+import org.scalatest.matchers.should.Matchers
 import xscala.io.ByteBuffer
 
-class CbcFileEncoderSuite extends AnyFunSuite {
+class CbcFileEncoderSuite extends AnyFunSuite with Matchers {
 
   test("Single type") {
     val builder = CbcFileFormat.newBuilder()
@@ -25,6 +26,19 @@ class CbcFileEncoderSuite extends AnyFunSuite {
 
     val buffer = ByteBuffer()
     CbcFileEncoder(builder.build()).generate(buffer)
-    buffer.toByteArray
+    buffer.toByteArray(3) shouldBe CbcFileEncoder.FILE_VERSION
+  }
+
+  test("Synchronization layout uses the extended file version") {
+    val builder = CbcFileFormat.newBuilder()
+    val typeBuilder = builder.newTypeBuilder()
+    typeBuilder.setName("std.sync:Monitor")
+    typeBuilder.setSynchronizationLayout(SynchronizationLayout(SynchronizationKind.Monitor, slotSize = 168))
+
+    val buffer = ByteBuffer()
+    CbcFileEncoder(builder.build()).generate(buffer)
+    val bytes = buffer.toByteArray
+    bytes(3) shouldBe CbcFileEncoder.SYNC_LAYOUT_FILE_VERSION
+    bytes.containsSlice(Array[Byte](0x0a, 3, 0xa8.toByte, 1, 0)) shouldBe true
   }
 }

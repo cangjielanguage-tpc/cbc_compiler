@@ -128,6 +128,18 @@ object CbcFileEncoderAdapter {
 
     def build(builder: CbcFileFormat.Type.Builder): Unit = {
       builder.setName(t.getName)
+      import CbcFileFormat.SynchronizationKind
+      val synchronizationKind = t.getName match {
+        case "std.core:Future" => Some(SynchronizationKind.Future)
+        case "std.sync:Mutex" => Some(SynchronizationKind.Mutex)
+        case "std.sync:Monitor" => Some(SynchronizationKind.Monitor)
+        case "std.sync:WaitQueue" => Some(SynchronizationKind.WaitQueue)
+        case _ => None
+      }
+      for (kind <- synchronizationKind) {
+        // Must match the Cangjie runtime synchronization slot ABI in Sync/Sync.h.
+        builder.setSynchronizationLayout(CbcFileFormat.SynchronizationLayout(kind, slotSize = 168))
+      }
 
       typeDefs ++= t.getDeclaredSuperTypes.filterNot(isFunctionalType)
 

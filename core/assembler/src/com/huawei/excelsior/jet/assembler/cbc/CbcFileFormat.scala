@@ -268,6 +268,16 @@ object CbcFileFormat {
     case Primitive
   }
 
+  enum SynchronizationKind(val encoding: Int) {
+    case Future extends SynchronizationKind(1)
+    case Mutex extends SynchronizationKind(2)
+    case Monitor extends SynchronizationKind(3)
+    case WaitQueue extends SynchronizationKind(4)
+  }
+
+  /** Runtime allocation slot size, including the object header. */
+  case class SynchronizationLayout(kind: SynchronizationKind, slotSize: Int)
+
   case class Type(name: String,
                   superOrEnumType: Option[Signature],
                   flags: TypeFlags,
@@ -276,7 +286,8 @@ object CbcFileFormat {
                   interfaces: Seq[Signature],
                   genericConstraints: Seq[Signature],
                   enumKind: TypeEnumKind,
-                  unionFields: Seq[Signature] = Seq.empty) extends Named
+                  unionFields: Seq[Signature] = Seq.empty,
+                  synchronizationLayout: Option[SynchronizationLayout] = None) extends Named
 
   case class Extension(extendedType: Signature,
                        methods: Seq[Method],
@@ -360,6 +371,7 @@ object CbcFileFormat {
       def setEnumKind(enumKind: TypeEnumKind): Unit
       def setGenericConstraints(genericConstraints: Seq[Signature]): Unit
       def addFlag(flag: TypeFlag): Unit
+      def setSynchronizationLayout(layout: SynchronizationLayout): Unit
 
       // The order of fields and methods are defined by the order,
       // in which corresponding builders were created.
@@ -492,6 +504,7 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
     private var genericConstraints: Seq[Signature] = Seq.empty
     private var unionFields: Seq[Signature] = Seq.empty
     private var enumKind: TypeEnumKind = NotEnum
+    private var synchronizationLayout: Option[SynchronizationLayout] = None
 
     override def setName(name: String): Unit = this.name = name
     override def getName: Option[String] = Option(name)
@@ -501,6 +514,9 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
 
     override def setUnionFields(fields: Seq[Signature]): Unit = this.unionFields = fields
     override def setEnumKind(enumKind: TypeEnumKind): Unit = this.enumKind = enumKind
+    override def setSynchronizationLayout(layout: SynchronizationLayout): Unit = {
+      this.synchronizationLayout = Some(layout)
+    }
 
     override def addFlag(flag: TypeFlag): Unit = {
       flags |= flag.mask
@@ -527,7 +543,8 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
       interfaces = interfaces,
       genericConstraints = genericConstraints,
       enumKind = enumKind,
-      unionFields = unionFields
+      unionFields = unionFields,
+      synchronizationLayout = synchronizationLayout
     )
   }
 

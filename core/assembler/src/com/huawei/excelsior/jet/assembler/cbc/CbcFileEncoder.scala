@@ -9,7 +9,7 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.jet.assembler.{Segment, Symbol}
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder.{FILE_VERSION, Index, Offset}
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder.{FILE_VERSION, SYNC_LAYOUT_FILE_VERSION, Index, Offset}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.TypeEnumKind.{NotEnum, Option0, Option1, Primitive, Union}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, *}
 import com.huawei.excelsior.jet.assembler.cbc.FieldTag.{SlebConst, U64Const, UlebConst}
@@ -26,6 +26,7 @@ import scala.collection.mutable
 
 object CbcFileEncoder {
   val FILE_VERSION: Byte = 1
+  val SYNC_LAYOUT_FILE_VERSION: Byte = 2
 
   type Index = Int
   type Offset = Int
@@ -179,7 +180,14 @@ class CbcFileEncoder(file: CbcFile) { self =>
     b.toString()
   }
 
-  def addType(tpe: Type): Unit = typeIndex.add(tpe)
+  private var fileVersion = FILE_VERSION
+
+  def addType(tpe: Type): Unit = {
+    if (tpe.synchronizationLayout.nonEmpty) {
+      fileVersion = SYNC_LAYOUT_FILE_VERSION
+    }
+    typeIndex.add(tpe)
+  }
 
   def addExtension(ext: Extension): Unit = {
     extensions += extensionPool.add(ext)
@@ -188,7 +196,7 @@ class CbcFileEncoder(file: CbcFile) { self =>
   def generate(output: DataOutput): Unit = {
     val layout = Layout()
     layout.bytes { buffer =>
-      buffer.putBytes('C', 'B', 'C', FILE_VERSION) // magic & file_version
+      buffer.putBytes('C', 'B', 'C', fileVersion) // magic & file_version
     }
 
     val typeIndexOffs = layout.offset() // type_idx_offs
@@ -372,6 +380,7 @@ private enum TypeTag(val tag: Byte) {
   case Option0 extends TypeTag(0x07)
   case Option1 extends TypeTag(0x08)
   case Primitive extends TypeTag(0x09)
+  case SynchronizationLayout extends TypeTag(0x0a)
 }
 
 private enum MethodTag(val tag: Byte) {
@@ -975,6 +984,11 @@ private class TypePool extends Pool[Type] { self: RawPool with PoolProvider =>
       case NotEnum =>
     }
 
+    for (layout <- data.synchronizationLayout) {
+      output.putW8(TypeTag.SynchronizationLayout.tag)
+      output.putW8(layout.kind.encoding)
+      output.putULEB(layout.slotSize)
+    }
     output.putW8(TypeTag.Nothing.tag)
   }
 }
