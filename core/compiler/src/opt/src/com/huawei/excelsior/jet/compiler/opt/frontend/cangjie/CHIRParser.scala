@@ -2112,6 +2112,62 @@ trait CHIRParser
               sret, loadTypeInfo(stackTraceType), loadTypeInfo(charArrayType))
             state(e) = sret
 
+          case CHIR.Intrinsic.Kind.GetThreadNumber =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getThreadNumber()
+
+          case CHIR.Intrinsic.Kind.GetBlockingThreadNumber =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getBlockingThreadNumber()
+
+          case CHIR.Intrinsic.Kind.GetNativeThreadNumber =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getNativeThreadNumber()
+
+          case CHIR.Intrinsic.Kind.GetMaxHeapSize =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getMaxHeapSize()
+
+          case CHIR.Intrinsic.Kind.GetAllocateHeapSize =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getAllocateHeapSize()
+
+          case CHIR.Intrinsic.Kind.GetRealHeapSize =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getRealHeapSize()
+
+          case CHIR.Intrinsic.Kind.GetGCCount =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getGCCount()
+
+          case CHIR.Intrinsic.Kind.GetGCTimeUs =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getGCTimeUs()
+
+          case CHIR.Intrinsic.Kind.GetGCFreedSize =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.getGCFreedSize()
+
+          case CHIR.Intrinsic.Kind.SetGCThreshold =>
+            val Seq(threshold) = e.args
+            state(e) = CJIntrinsic.setGCThreshold(state(threshold))
+
+          case CHIR.Intrinsic.Kind.InvokeGC =>
+            val Seq(heavy) = e.args
+            state(e) = CJIntrinsic.invokeGC(state(heavy))
+
+          case CHIR.Intrinsic.Kind.DumpCjHeapData =>
+            val Seq(fd) = e.args
+            state(e) = CJIntrinsic.dumpCjHeapData(state(fd))
+
+          case CHIR.Intrinsic.Kind.StartCjCPUProfiling =>
+            require(e.args.isEmpty)
+            state(e) = CJIntrinsic.startCjCPUProfiling()
+
+          case CHIR.Intrinsic.Kind.StopCjCPUProfiling =>
+            val Seq(fd) = e.args
+            state(e) = CJIntrinsic.stopCjCPUProfiling(state(fd))
+
           case CHIR.Intrinsic.Kind.MutexInit =>
             val Seq(mutex) = e.args
             val ValueSig(mutexType) = mutex

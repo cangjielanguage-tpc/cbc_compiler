@@ -767,6 +767,20 @@ object CHIR {
       case IsThreadObjectInited
       case GetThreadObject
       case SetThreadObject
+      case GetThreadNumber
+      case GetBlockingThreadNumber
+      case GetNativeThreadNumber
+      case GetMaxHeapSize
+      case GetAllocateHeapSize
+      case GetRealHeapSize
+      case GetGCCount
+      case GetGCTimeUs
+      case GetGCFreedSize
+      case SetGCThreshold
+      case InvokeGC
+      case DumpCjHeapData
+      case StartCjCPUProfiling
+      case StopCjCPUProfiling
       case FuncRefeq
       case VectorCompare32
       case VectorIndexByte32
