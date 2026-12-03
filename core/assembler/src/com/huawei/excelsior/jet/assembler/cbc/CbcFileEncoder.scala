@@ -367,11 +367,12 @@ private enum SignatureTag(val tag: Byte) {
 private enum TypeTag(val tag: Byte) {
   case Nothing extends TypeTag(0x00)
   case Interfaces extends TypeTag(0x01)
-  case GenericParameters extends TypeTag(0x05)
+  case Arity extends TypeTag(0x05)
   case UnionFields extends TypeTag(0x06)
   case Option0 extends TypeTag(0x07)
   case Option1 extends TypeTag(0x08)
   case Primitive extends TypeTag(0x09)
+  case Bounds extends TypeTag(0x0a)
 }
 
 private enum MethodTag(val tag: Byte) {
@@ -961,7 +962,7 @@ private class TypePool extends Pool[Type] { self: RawPool with PoolProvider =>
       writeSequence(output, data.interfaces.map(signatures.add))
     }
     if (data.genericConstraints.nonEmpty) {
-      output.putW8(TypeTag.GenericParameters.tag)
+      output.putW8(TypeTag.Arity.tag)
       output.putULEB(data.genericConstraints.length)
     }
 
@@ -992,10 +993,13 @@ private class ExtensionPool extends Pool[Extension] { self: RawPool with PoolPro
       writeSequence(output, data.interfaces.map(signatures.add))
     }
     if (data.genericConstraints.nonEmpty) {
-      output.putW8(TypeTag.GenericParameters.tag)
-      output.putULEB(data.genericConstraints.length)
+      output.putW8(TypeTag.Arity.tag)
+      output.putULEB(data.genericConstraints.size)
+      if (data.genericConstraints.exists(_ != BuiltinSignature.Nil)) {
+        output.putW8(TypeTag.Bounds.tag)
+        writeSequence(output, data.genericConstraints.map(signatures.add))
+      }
     }
-
     output.putW8(TypeTag.Nothing.tag)
   }
 }

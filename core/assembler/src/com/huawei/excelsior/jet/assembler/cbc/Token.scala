@@ -79,6 +79,7 @@ object Token {
     case Aotdeps extends KeywordKind("@aot_deps")
     case Foreignlibs extends KeywordKind("@foreign_libs")
     case Type extends KeywordKind("@type")
+    case Extension extends KeywordKind("@extension")
     case Flags extends KeywordKind("@flags")
     case Super extends KeywordKind("@super")
     case Enum extends KeywordKind("@enum")

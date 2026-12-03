@@ -252,7 +252,10 @@ object CbcFileEncoderAdapter {
         .toSeq)
 
       if (t.isUniversalGeneric) {
-        builder.setGenericConstraints(Seq.fill(t.getGenericInfo.constraints.size)(BuiltinSignature.Nil))
+        builder.setGenericConstraints(t.getGenericInfo.constraints.map { constraint =>
+          require(constraint.upperBounds.size <= 1, "extension parameters support at most one upper bound")
+          constraint.upperBounds.headOption.map(_.toCbc).getOrElse(BuiltinSignature.Nil)
+        })
       }
 
       val virtualMethods = t.getDeclaredMethods.filter(m => isVirtual(m))
