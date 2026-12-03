@@ -14,6 +14,7 @@ import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{DirectCallAotData, 
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.SymbolAdapter
 import com.huawei.excelsior.jet.assembler.cbc.{CbcFileFormat, RawData}
 import com.huawei.excelsior.jet.compiler.TypeProvider
+import com.huawei.excelsior.jet.compiler.abi.ABI
 import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.env
 import com.huawei.excelsior.jet.compiler.cbc.CbcSignatureAdapter.toCbc
 import com.huawei.excelsior.jet.compiler.symlevel.MethodReferenceAccessKind.*
@@ -96,13 +97,17 @@ trait CbcSymbolAdapter extends SymbolAdapter {
       }
       val signature = if (symbol.methodType.areVarArgsInitialized) {
         val vaLabel = CbcFileFormat.BuiltinSignature.VarArgLabel
-        val sig0    = symbol.methodType.signature.instantiate(cparams, Seq.empty)
+        val sig = symbol.methodType.signature
+        val sig0 = sig.copy(returnType = ABI.makeABISigType(sig.returnType), parameterTypes = sig.parameterTypes.map(ABI.makeABISigType))
+          .instantiate(cparams, Seq.empty)
         val params  = sig0.parameterTypes.take(mt.firstVarArg).map(_.toCbc) 
           ++ Seq(vaLabel) 
           ++ sig0.parameterTypes.drop(mt.firstVarArg).map(_.toCbc)
         CbcFileFormat.Functional(params, sig0.returnType.toCbc)
       } else {
-        symbol.method.getSignature.instantiate(cparams, Seq.empty).toCbc
+        val sig = symbol.method.getSignature
+        sig.copy(returnType = ABI.makeABISigType(sig.returnType), parameterTypes = sig.parameterTypes.map(ABI.makeABISigType))
+          .instantiate(cparams, Seq.empty).toCbc
       }
       val typeVars = symbol match {
         case imr: InstantiatedMethodReference =>
