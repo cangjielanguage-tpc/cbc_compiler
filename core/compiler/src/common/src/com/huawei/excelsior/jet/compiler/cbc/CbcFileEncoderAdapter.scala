@@ -253,8 +253,13 @@ object CbcFileEncoderAdapter {
 
       if (t.isUniversalGeneric) {
         builder.setGenericConstraints(t.getGenericInfo.constraints.map { constraint =>
-          require(constraint.upperBounds.size <= 1, "extension parameters support at most one upper bound")
-          constraint.upperBounds.headOption.map(_.toCbc).getOrElse(BuiltinSignature.Nil)
+          val bounds = constraint.upperBounds.map(_.toCbc)
+          bounds match {
+            case Seq() => BuiltinSignature.Nil
+            case Seq(bound) => bound
+            // Each parameter has one constraint slot. Group conjunctive bounds in that slot.
+            case multiple => CbcFileFormat.Tuple(multiple)
+          }
         })
       }
 
