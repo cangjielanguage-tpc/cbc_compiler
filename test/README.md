@@ -14,8 +14,9 @@ sources live under `standalone/`):
 
 The launcher locates `libstdFFI`, the native std helpers, through its runtime
 search path for `<toolchain>/lib`. Packages not supplied as CHIR inputs can
-still introduce AOT dependencies. `CBC_STD_PKGS` selects the CHIR packages
-(colon-separated, default `std.core`).
+still introduce AOT dependencies. `CBC_STD_PKGS` overrides the default list
+in `runner.py` with colon-separated package names. Package CHIRs come
+from `<toolchain>/tools/lib/std-packages` and `stdx-packages`.
 
 A new suite is a module in `suites/` defining a `TestSuite` subclass (from
 `runner_lib`) that implements async `discover` / `build` / `run`, added to

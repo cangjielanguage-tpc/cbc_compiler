@@ -5,6 +5,7 @@ import os
 import shlex
 import shutil
 import sys
+from functools import partial
 from os.path import isfile
 from pathlib import Path
 
@@ -17,11 +18,51 @@ from suites.hotfix import HotfixTestSuite
 ROOT = Path(__file__).resolve().parent
 EXCLUDES_CFG = ROOT / "excludes.cfg"
 
-SUITES = (AsmTestSuite, CjTestSuite, CjCbcStdTestSuite, HotfixTestSuite)
+# CHIR inputs for the cjcbc suite, with std.core first.
+DEFAULT_CBC_STD_PKGS = (
+    "std.core",
+    "flatbuffers",
+    "std.ast",
+    "std.binary",
+    "std.collection",
+    "std.collection.concurrent",
+    "std.convert",
+    "std.crypto.cipher",
+    "std.crypto.digest",
+    "std.deriving.api",
+    "std.deriving.builtins",
+    "std.deriving",
+    "std.deriving.impl",
+    "std.deriving.resolve",
+    "std.env",
+    "std.fs",
+    "std.io",
+    "std.math",
+    "std.math.numeric",
+    "std.net",
+    "std.overflow",
+    "std.random",
+    "std.sort",
+    "std.sync",
+    "std.time",
+    "std.unicode",
+    "stdx.crypto.common",
+    "stdx.crypto.crypto",
+    "stdx.crypto.digest",
+    "stdx.crypto.keys",
+    "stdx.crypto.x509",
+    "stdx.encoding.base64",
+    "stdx.encoding.hex",
+    "stdx.net.tls",
+    "stdx.net.tls.common",
+)
+
+SUITES = (AsmTestSuite, CjTestSuite, partial(CjCbcStdTestSuite, DEFAULT_CBC_STD_PKGS), HotfixTestSuite)
 
 
 def load_suites() -> list[tuple[str, TestSuite]]:
-    return [(cls.SUITE, cls()) for cls in SUITES]
+    suites = [create_suite() for create_suite in SUITES]
+    return [(suite.SUITE, suite) for suite in suites]
 
 
 def read_id_list(path: str | Path) -> list[str]:
