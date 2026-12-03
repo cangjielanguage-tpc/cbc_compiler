@@ -151,6 +151,7 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
     }
 
     def parseType(): Signature = tokens match {
+      case Ident("Nil") +: tail => tokens = tail; BuiltinSignature.Nil
       case Kw(Void) +: tail     => tokens = tail; BuiltinSignature.Void
       case Kw(Unit) +: tail     => tokens = tail; BuiltinSignature.Unit
       case Kw(Boolean) +: tail  => tokens = tail; BuiltinSignature.Boolean
@@ -453,6 +454,10 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
         val name = stream.parseIdent()
         tb.setName(name)
         Push(TypeParser(tb))
+      case Kw(KeywordKind.Extension) =>
+        val eb = builder.newExtensionBuilder()
+        eb.setExtendedType(stream.parseType())
+        Push(ExtensionParser(eb))
       case Kw(Cbcdeps) =>
         builder.addCbcDeps(stream.parseStr())
         Continue
@@ -585,6 +590,48 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
         Continue // empty line
       case t =>
         errors += stream.newError(s"Unexpected token in type definition $t")
+        Continue
+    }
+  }
+
+  private class ExtensionParser(builder: CbcFileFormat.Extension.Builder) extends Parser {
+    private var constraints: Option[Seq[Signature]] = None
+    private var arity: Option[Int] = None
+
+    override def parse(stream: TokenStream): Step = stream.consume() match {
+      case Kw(TypeVars) =>
+        val tok = stream.current
+        val value = stream.parseInt()
+        if (value < 0 || value > 255) {
+          errors += stream.newError("extension arity must be between 0 and 255", tok)
+        } else {
+          arity = Some(value.toInt)
+          if (constraints.isEmpty) {
+            builder.setGenericConstraints(Seq.fill(value.toInt)(BuiltinSignature.Nil))
+          }
+        }
+        Continue
+      case Kw(Constraints) =>
+        val values = stream.parseTypeSeq()
+        constraints = Some(values)
+        builder.setGenericConstraints(values)
+        Continue
+      case Kw(Interfaces) =>
+        builder.setInterfaces(stream.parseTypeSeq())
+        Continue
+      case Kw(KeywordKind.Method) =>
+        val mb = builder.newMethodBuilder()
+        mb.setName(stream.parseIdent())
+        mb.setSignature(stream.parseFunctional())
+        Push(MethodParser(mb))
+      case Kw(KeywordKind.End) =>
+        if (constraints.exists(values => arity.exists(_ != values.size))) {
+          errors += stream.newError("extension constraint count must match arity")
+        }
+        End
+      case _: Eol => Continue
+      case t =>
+        errors += stream.newError(s"Unexpected token in extension definition $t", t)
         Continue
     }
   }
