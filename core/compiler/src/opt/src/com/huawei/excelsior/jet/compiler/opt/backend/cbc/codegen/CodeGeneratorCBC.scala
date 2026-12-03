@@ -31,6 +31,8 @@ import com.huawei.excelsior.jet.compiler.opt.backend.cbc.FrameComponentCBC.*
 import com.huawei.excelsior.jet.compiler.opt.backend.cbc.codegen.LocalLivenessAnalyzerCBC.LocalType
 import com.huawei.excelsior.jet.compiler.opt.backend.cbc.{BackEndCBC, FrameComponentCBC}
 import com.huawei.excelsior.jet.compiler.opt.backend.codegen.{Code, CodeCBC, CodeGenerator}
+import com.huawei.excelsior.jet.compiler.opt.frontend.cangjie.CHIRIntrinsics
+import com.huawei.excelsior.jet.compiler.opt.frontend.cangjie.CHIRIntrinsics.CJIntrinsicType
 import com.huawei.excelsior.jet.compiler.opt.ir.{Resources, Universe}
 import com.huawei.excelsior.jet.compiler.options.BoolOption
 import com.huawei.excelsior.jet.compiler.options.BoolOption.*
@@ -43,7 +45,12 @@ import scala.PartialFunction.condOpt
 import scala.annotation.{nowarn, tailrec}
 
 @nowarn("msg=match may not be exhaustive")
-trait CodeGeneratorCBC extends CodeGenerator with XSitesToolboxCBC with DebugGeneratorCBC with LocalLivenessAnalyzerCBC { self: Universe with BackEndCBC =>
+trait CodeGeneratorCBC
+  extends CodeGenerator
+     with XSitesToolboxCBC
+     with DebugGeneratorCBC
+     with LocalLivenessAnalyzerCBC
+     with CHIRIntrinsics { self: Universe with BackEndCBC =>
 
   override protected lazy val asm: AsmEmitter = new ForkedISA12Assembler with CbcSymbolAdapter
   lazy val cbc: ForkedISA12Assembler = asm.asInstanceOf[ForkedISA12Assembler]
