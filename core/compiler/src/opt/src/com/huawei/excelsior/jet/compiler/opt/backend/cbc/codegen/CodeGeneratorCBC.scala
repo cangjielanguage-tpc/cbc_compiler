@@ -138,6 +138,7 @@ trait CodeGeneratorCBC
       val IReg(r) = x.divisor
       asm.divisorCheck(r)
       addXSite(x)
+      saveGCState(x)
     }
 
     private def genIDivRemOp(div: IDivRemOp): Unit = {
@@ -227,6 +228,7 @@ trait CodeGeneratorCBC
         case CheckedUnary.Kind.Neg => if (op.signed) asm.cneg(dst, src, width) else asm.cuneg(dst, src, width)
       }
       addXSite(op)
+      saveGCState(op)
     }
 
     private def genCheckedOp(op: CheckedOp): Unit = {
@@ -256,6 +258,7 @@ trait CodeGeneratorCBC
           }
       }
       addXSite(op)
+      saveGCState(op)
     }
 
     private def genSaturatingOp(op: SaturatingOp): Unit = {
@@ -353,6 +356,7 @@ trait CodeGeneratorCBC
           asm.checkedConvert(convert.toAsm, convert.fromAsm, to, from)
         case _ => shouldNotReachHere(s"source or dest resource wasn't matched to any reg: (${convert.resource}, ${convert.arg.resource})")
       }
+      saveGCState(convert)
     }
 
     private def genNew(n: New): Unit = genNewImpl(n, n.allocType)

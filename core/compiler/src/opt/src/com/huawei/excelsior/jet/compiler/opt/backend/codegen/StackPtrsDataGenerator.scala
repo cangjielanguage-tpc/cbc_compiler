@@ -4,8 +4,10 @@
 
 package com.huawei.excelsior.jet.compiler.opt.backend.codegen
 
+import com.huawei.excelsior.common.Arch.CBC
 import com.huawei.excelsior.jet.assembler.Location
 import com.huawei.excelsior.jet.assembler.Location.AnyReg
+import com.huawei.excelsior.jet.compiler.Env.targetArch
 import com.huawei.excelsior.jet.compiler.opt.backend.BackEnd
 import com.huawei.excelsior.jet.compiler.opt.ir.Resources.{FrameSlot, Immediate, Resource}
 import com.huawei.excelsior.jet.compiler.opt.ir.{Resources, Universe}
@@ -18,6 +20,7 @@ trait StackPtrsDataGenerator { self: Universe with BackEnd with CodeGenerator =>
     case p: Param => 
       (rootMethod.hasRetByValParameter && p.num == rootMethod.getRetByValArgIdx && !rootMethod.getReturnType.isTypeVariable) 
       || p.formalType.isRecord
+    case load: LoadTailParam => load.tpe.isRecordAddrType
     case _: StackAlloc => !n.isInstanceOf[StackAlloc] // producer is StackAlloc but not the node itself
     case n: GetFieldSeqRef => valueOf(n.baseRef).producer.isInstanceOf[DerivedPtr.Local]
     case _ => false
