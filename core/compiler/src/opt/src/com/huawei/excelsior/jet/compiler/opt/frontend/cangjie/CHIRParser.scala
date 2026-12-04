@@ -721,6 +721,24 @@ trait CHIRParser
       }
     }
 
+    private def mathIntrinsic(kind: Java.Lang.MathIntrinsic, values: Seq[Node], argument: CHIR.Value): Node = {
+      // Use the CHIR signature because Float16 operands are represented by
+      // integer bits in the IR. Convert to the intrinsic's declared precision.
+      val ValueSig(signature) = argument
+      val asmType = signature.toAsm
+      val intrinsicAsm = SignatureType.Primitive(kind.typeKind).toAsm
+      if (asmType != intrinsicAsm) {
+        val converted = values.map(value => ValueConvert(asmType, intrinsicAsm)(value))
+        ValueConvert(intrinsicAsm, asmType)(MathIntrinsic(kind)(converted *))
+      } else {
+        MathIntrinsic(kind)(values *)
+      }
+    }
+
+    private def unaryMathIntrinsic(kind: Java.Lang.MathIntrinsic, value: Node, argument: CHIR.Value): Node = {
+      mathIntrinsic(kind, Seq(value), argument)
+    }
+
     private def parseExpression(e: CHIR.Expression, block: Block, state: State): Unit = e match {
       case e: CHIR.Unary =>
         import SignatureType.*
@@ -1897,69 +1915,75 @@ trait CHIRParser
             e.args.map(state.apply) match {
               case Seq(x) =>
                 val kind = if (x.tpe == DoubleType) Java.Lang.MathIntrinsic.D_SQRT else Java.Lang.MathIntrinsic.F_SQRT
-                state(e) = MathIntrinsic(kind)(x)
+                state(e) = unaryMathIntrinsic(kind, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Pow =>
             e.args.map(state.apply) match {
               case Seq(x, y) =>
                 val kind = if (x.tpe == DoubleType) Java.Lang.MathIntrinsic.D_POW else Java.Lang.MathIntrinsic.F_POW
-                state(e) = MathIntrinsic(kind)(x, y)
+                state(e) = mathIntrinsic(kind, Seq(x, y), e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Sin =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_SIN)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_SIN, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Cos =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_COS)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_COS, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Log =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_LOG)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_LOG, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Ceil =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_CEIL)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_CEIL, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Floor =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_FLOOR)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_FLOOR, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Log10 =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_LOG10)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_LOG10, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Log2 =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_LOG2)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_LOG2, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Exp =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_EXP)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_EXP, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Exp2 =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_EXP2)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_EXP2, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.Trunc =>
             e.args.map(state.apply) match {
-              case Seq(x) => state(e) = MathIntrinsic(Java.Lang.MathIntrinsic.D_TRUNC)(x)
+              case Seq(x) => state(e) = unaryMathIntrinsic(Java.Lang.MathIntrinsic.D_TRUNC, x, e.args.head)
             }
 
           case CHIR.Intrinsic.Kind.PowI =>
             e.args.map(state.apply) match {
-              case Seq(x, n) => state(e) = PowI(x, n)
+              case Seq(x, n) =>
+                val ValueSig(baseSignature) = e.args.head
+                val baseAsm = baseSignature.toAsm
+                val base = if (baseAsm == AsmType.F16) ValueConvert(AsmType.F16, AsmType.F32)(x) else x
+                val exponent = if (n.tpe == IntType) BitFieldExtract.SignExtend(n) else n
+                val result = PowI(base, exponent)
+                state(e) = if (baseAsm == AsmType.F16) ValueConvert(AsmType.F32, AsmType.F16)(result) else result
             }
 
           case CHIR.Intrinsic.Kind.Abs | CHIR.Intrinsic.Kind.Fabs =>
