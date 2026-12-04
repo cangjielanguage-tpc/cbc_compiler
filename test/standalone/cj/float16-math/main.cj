@@ -1,4 +1,4 @@
-import std.math.{abs, ceil, cos, exp, exp2, floor, log, log10, log2, sin, sqrt, trunc}
+import std.math.{abs, ceil, cos, exp, exp2, floor, log, log10, log2, logBase, round, sin, sqrt, trunc}
 
 func halfSqrt(x: Float32): Float32 {
     Float32(sqrt(Float16(x)))
@@ -39,6 +39,16 @@ func halfConst(): Unit {
     println(Float32(trunc(Float16(-2.5))))
 }
 
+func halfLogBase(x: Float16, base: Float16): Unit {
+    let result = log(x) / log(base)
+    println(abs(Float32(result) - 3.0f32) < 0.01f32)
+    println(abs(Float32(logBase(x, base)) - Float32(result)) < 0.01f32)
+}
+
+func halfRound(x: Float16, rounded: Float16, floored: Float16): Unit {
+    println(round(x) == rounded && floor(x) == floored && Float32(abs(x)) == abs(Float32(x)))
+}
+
 main(): Int64 {
     println(halfSqrt(9.0))
     println(halfSqrt(2.0))
@@ -54,5 +64,18 @@ main(): Int64 {
     println(Float32(exp2(Float16(-14.0))))
     println(Float32(sqrt(Float16(65504.0))))
     println(Float32(log2(Float16(65504.0))))
+    halfLogBase(8.0f16, 2.0f16)
+    // std.math.round uses ties to even, including negative halfway values.
+    halfRound(2.25f16, 2.0f16, 2.0f16)
+    halfRound(2.5f16, 2.0f16, 2.0f16)
+    halfRound(2.75f16, 3.0f16, 2.0f16)
+    halfRound(3.5f16, 4.0f16, 3.0f16)
+    halfRound(-2.25f16, -2.0f16, -3.0f16)
+    halfRound(-2.5f16, -2.0f16, -3.0f16)
+    halfRound(-2.75f16, -3.0f16, -3.0f16)
+    halfRound(-3.5f16, -4.0f16, -4.0f16)
+    halfRound(0.0f16, 0.0f16, 0.0f16)
+    halfRound(-0.25f16, 0.0f16, -1.0f16)
+    halfRound(10000.0f16, 10000.0f16, 10000.0f16)
     0
 }

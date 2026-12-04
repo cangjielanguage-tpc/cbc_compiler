@@ -1,5 +1,9 @@
 import std.overflow.*
 
+// Keep the zero divisor runtime-valued: cjc rejects literal modulo by zero.
+var gZero: Int64 = 0
+var gMinusOne: Int64 = -1
+
 func runBin<A, B, R>(prefix: String, cases: Array<(String, A, B)>, op: (A, B) -> R) where R <: ToString {
     for (c in cases) {
         let (label, a, b) = c
@@ -274,10 +278,19 @@ func checkedTests(i8: Array<Int8>, i64: Array<Int64>, u8: Array<UInt8>, u64: Arr
         ("add i64", i64[0], i64[1]),
         ("add i64 ov", i64[2], i64[3])
     ], { a: Int64, b: Int64 => a.checkedAdd(b) })
-    chkBin([("sub i64", i64[4], i64[5])], { a: Int64, b: Int64 => a.checkedSub(b) })
-    chkBin([("mul i64", i64[6], i64[7])], { a: Int64, b: Int64 => a.checkedMul(b) })
+    chkBin([
+        ("sub i64", i64[4], i64[5]),
+        ("sub i64 ov", i64[8], i64[3])
+    ], { a: Int64, b: Int64 => a.checkedSub(b) })
+    chkBin([
+        ("mul i64", i64[6], i64[7]),
+        ("mul i64 ov", i64[8], i64[9])
+    ], { a: Int64, b: Int64 => a.checkedMul(b) })
     chkBin([("div i64 ov", i64[8], i64[9])], { a: Int64, b: Int64 => a.checkedDiv(b) })
-    chkBin([("mod i64 ov", i64[8], i64[9])], { a: Int64, b: Int64 => a.checkedMod(b) })
+    chkBin([
+        ("mod i64 ov", i64[8], i64[9]),
+        ("mod i64", i64[0], Int64(3))
+    ], { a: Int64, b: Int64 => a.checkedMod(b) })
     chkUn([("inc i64 ov", i64[2])], { a: Int64 => a.checkedInc() })
     chkUn([("dec i64 ov", i64[8])], { a: Int64 => a.checkedDec() })
     chkUn([("neg i64 ov", i64[8])], { a: Int64 => a.checkedNeg() })
@@ -324,6 +337,23 @@ func divZeroTests(i8: Array<Int8>, u8: Array<UInt8>) {
     div0("chk mod0", u8[3], u8[4], { a: UInt8, b: UInt8 => a.checkedMod(b) })
 }
 
+func tryModTests() {
+    let zero = gZero
+    let minusOne = gMinusOne
+    // User-level modulo returns zero for Min % -1, unlike checkedMod.
+    try {
+        println("try mod ${Int64.Min % minusOne}")
+    } catch (e: Exception) {
+        println("try mod threw ${e.message}")
+    }
+    try {
+        Int64.Min % zero
+        println("try mod0 fail")
+    } catch (e: ArithmeticException) {
+        println("try mod0 pass")
+    }
+}
+
 main(): Int64 {
     let i8: Array<Int8> = [
         Int8(100), Int8(20), Int8.Max, Int8(1), Int8(10), Int8(3),
@@ -349,5 +379,6 @@ main(): Int64 {
     saturatingTests(i8, i64, u8, u64, exp)
     checkedTests(i8, i64, u8, u64, exp)
     divZeroTests(i8, u8)
+    tryModTests()
     0
 }

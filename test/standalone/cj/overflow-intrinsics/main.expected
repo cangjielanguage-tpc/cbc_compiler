@@ -124,9 +124,12 @@ chk neg i8 ov None
 chk add i64 Some(27)
 chk add i64 ov None
 chk sub i64 Some(-15)
+chk sub i64 ov None
 chk mul i64 Some(35568)
+chk mul i64 ov None
 chk div i64 ov None
 chk mod i64 ov None
+chk mod i64 Some(1)
 chk inc i64 ov None
 chk dec i64 ov None
 chk neg i64 ov None
@@ -158,4 +161,6 @@ wrap mod0 pass
 throw mod0 pass
 sat mod0 pass
 chk mod0 pass
+try mod 0
+try mod0 pass
 0
