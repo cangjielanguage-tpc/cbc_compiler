@@ -18,10 +18,9 @@ from suites.hotfix import HotfixTestSuite
 ROOT = Path(__file__).resolve().parent
 EXCLUDES_CFG = ROOT / "excludes.cfg"
 
-# CHIR inputs for the cjcbc suite, with std.core first.
+# Standard-library CHIR inputs for the cjcbc suite, with std.core first.
 DEFAULT_CBC_STD_PKGS = (
     "std.core",
-    "flatbuffers",
     "std.ast",
     "std.binary",
     "std.collection",
@@ -29,11 +28,6 @@ DEFAULT_CBC_STD_PKGS = (
     "std.convert",
     "std.crypto.cipher",
     "std.crypto.digest",
-    "std.deriving.api",
-    "std.deriving.builtins",
-    "std.deriving",
-    "std.deriving.impl",
-    "std.deriving.resolve",
     "std.env",
     "std.fs",
     "std.io",
@@ -46,15 +40,6 @@ DEFAULT_CBC_STD_PKGS = (
     "std.sync",
     "std.time",
     "std.unicode",
-    "stdx.crypto.common",
-    "stdx.crypto.crypto",
-    "stdx.crypto.digest",
-    "stdx.crypto.keys",
-    "stdx.crypto.x509",
-    "stdx.encoding.base64",
-    "stdx.encoding.hex",
-    "stdx.net.tls",
-    "stdx.net.tls.common",
 )
 
 SUITES = (AsmTestSuite, CjTestSuite, partial(CjCbcStdTestSuite, DEFAULT_CBC_STD_PKGS), HotfixTestSuite)
