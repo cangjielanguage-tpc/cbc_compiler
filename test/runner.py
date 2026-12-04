@@ -21,7 +21,6 @@ EXCLUDES_CFG = ROOT / "excludes.cfg"
 # Standard-library CHIR inputs for the cjcbc suite, with std.core first.
 DEFAULT_CBC_STD_PKGS = (
     "std.core",
-    "std.ast",
     "std.binary",
     "std.collection",
     "std.collection.concurrent",
