@@ -289,57 +289,6 @@ struct N40 {
     }
 }
 
-// Float16 is not supported by the cbc toolchain yet.
-/*
-@C
-struct S2f16 {
-    var a: Float16
-
-    init(a: Float16) {
-        this.a = a
-    }
-}
-
-@C
-struct S4f16 {
-    var a: Float16
-    var b: Float16
-
-    init(a: Float16, b: Float16) {
-        this.a = a
-        this.b = b
-    }
-}
-
-@C
-struct S6f16 {
-    var a: Float16
-    var b: Float16
-    var c: Float16
-
-    init(a: Float16, b: Float16, c: Float16) {
-        this.a = a
-        this.b = b
-        this.c = c
-    }
-}
-
-@C
-struct S8f16 {
-    var a: Float16
-    var b: Float16
-    var c: Float16
-    var d: Float16
-
-    init(a: Float16, b: Float16, c: Float16, d: Float16) {
-        this.a = a
-        this.b = b
-        this.c = c
-        this.d = d
-    }
-}
-*/
-
 foreign func pbvS0(x: Int64, s: S0, y: Int64): Int64
 foreign func pbvS4f1(s: S4f1): Float64
 foreign func pbvS8i(s: S8i): Int64
@@ -370,12 +319,9 @@ foreign func pbvMixC(a: Float64, b: Float64, c: Float64, d: Float64, e: Float64,
 foreign func pbvMixD(a: Int64, b: Int64, c: Int64, d: Int64, e: Int64, s: S16i): Int64
 foreign func pbvMixG(a: Int64, b: Int64, c: Int64, d: Int64, e: Int64, f: Int64, s: S16m): Float64
 
-/* Float16 is not supported by the cbc toolchain yet.
-foreign func pbvS2f16(s: S2f16): Float64
-foreign func pbvS4f16(s: S4f16): Float64
-foreign func pbvS6f16(s: S6f16): Float64
-foreign func pbvS8f16(s: S8f16): Float64
-*/
+foreign func pbvStackHfa1(a: Float64, b: Float64, c: Float64, d: Float64, e: Float64, f: Float64, g: Float64, h: Float64, s: S4f1, marker: Float32): Int64
+foreign func pbvStackHfa3(a: Float64, b: Float64, c: Float64, d: Float64, e: Float64, f: Float64, g: Float64, h: Float64, s: S12f3, marker: Float32): Int64
+foreign func pbvStackHfaAligned(a: Int64, b: Int64, c: Int64, d: Int64, e: Int64, f: Int64, g: Int64, h: Int64, p: Float64, q: Float64, r: Float64, s: Float64, t: Float64, u: Float64, v: Float64, w: Float64, prefix: Int8, value: S12f3, marker: Float32): Int64
 
 main(): Int64 {
     var passed = 0
@@ -558,35 +504,26 @@ main(): Int64 {
         println("pbvMixG failed")
     }
 
-    // Float16 is not supported by the cbc toolchain yet.
-    /*
-    if (unsafe { pbvS2f16(S2f16(1.5f16)) } == 1.5) {
+    if (unsafe { pbvStackHfa1(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, S4f1(9.5f32), -10.25f32) } == 1) {
         passed += 1
     } else {
-        println("pbvS2f16 failed")
+        println("pbvStackHfa1 failed")
     }
 
-    if (unsafe { pbvS4f16(S4f16(1.5f16, 2.5f16)) } == 6.5) {
+    if (unsafe { pbvStackHfa3(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, S12f3(9.5f32, -10.25f32, 11.75f32), -12.5f32) } == 1) {
         passed += 1
     } else {
-        println("pbvS4f16 failed")
+        println("pbvStackHfa3 failed")
     }
 
-    if (unsafe { pbvS6f16(S6f16(1.0f16, 2.0f16, 3.0f16)) } == 14.0) {
+    if (unsafe { pbvStackHfaAligned(1, 2, 3, 4, 5, 6, 7, 8, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, -101, S12f3(9.5f32, -10.25f32, 11.75f32), -12.5f32) } == 1) {
         passed += 1
     } else {
-        println("pbvS6f16 failed")
+        println("pbvStackHfaAligned failed")
     }
-
-    if (unsafe { pbvS8f16(S8f16(1.0f16, 2.0f16, 3.0f16, 4.0f16)) } == 30.0) {
-        passed += 1
-    } else {
-        println("pbvS8f16 failed")
-    }
-    */
 
     println("passed ${passed}")
-    if (passed == 29) {
+    if (passed == 32) {
         return 0
     }
     return 1
