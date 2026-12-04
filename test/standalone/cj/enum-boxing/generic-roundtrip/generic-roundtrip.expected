@@ -1,0 +1,13 @@
+Option<T>: 11
+Option<Foo<T>>: 12
+MyOption<T>: 13
+MyOption<Foo<T>>: 14
+MyOption2<T, Int64>: 15
+MyOption2<Foo<T>, Int64>: 16
+Option<T>: -1
+Option<Foo<T>>: -1
+MyOption<T>: -1
+MyOption<Foo<T>>: -1
+MyOption2<T, Int64>: -1
+MyOption2<Foo<T>, Int64>: -1
+0
