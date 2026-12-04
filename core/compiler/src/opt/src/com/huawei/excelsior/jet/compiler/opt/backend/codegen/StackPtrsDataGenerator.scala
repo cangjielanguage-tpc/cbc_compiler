@@ -4,10 +4,8 @@
 
 package com.huawei.excelsior.jet.compiler.opt.backend.codegen
 
-import com.huawei.excelsior.common.Arch.CBC
 import com.huawei.excelsior.jet.assembler.Location
 import com.huawei.excelsior.jet.assembler.Location.AnyReg
-import com.huawei.excelsior.jet.compiler.Env.targetArch
 import com.huawei.excelsior.jet.compiler.opt.backend.BackEnd
 import com.huawei.excelsior.jet.compiler.opt.ir.Resources.{FrameSlot, Immediate, Resource}
 import com.huawei.excelsior.jet.compiler.opt.ir.{Resources, Universe}
