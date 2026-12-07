@@ -190,7 +190,7 @@ object CbcFileFormat {
     case INTERFACE extends TypeFlag(0x0010)
     case LAMBDA    extends TypeFlag(0x0020)
     case RECORD    extends TypeFlag(0x0040)
-    case AOT       extends TypeFlag(0x0080)
+    case CJN_AOT   extends TypeFlag(0x0080)
     case PATCH     extends TypeFlag(0x0100)
     case ENUM      extends TypeFlag(0x0200)
   }
@@ -205,7 +205,7 @@ object CbcFileFormat {
     case ABSTRACT     extends MethodFlag(0x0020, 0x0020)
     case SRET         extends MethodFlag(0x0040, 0x0040)
     case VIRTUAL      extends MethodFlag(0x0080, 0x0080)
-    case AOT          extends MethodFlag(0x0100, 0x0100)
+    case CJN_AOT      extends MethodFlag(0x0100, 0x0100)
     case PKG_INIT     extends MethodFlag(0x0200, 0x0200)
     case LIT_INIT     extends MethodFlag(0x0400, 0x0400)
     case HAS_OUTER_TI extends MethodFlag(0x0800, 0x0800)
@@ -234,7 +234,7 @@ object CbcFileFormat {
     case PRIM_RECEIVER  extends MethodRefFlag(0x38, 0x8 * 5)
     case FPRIM_RECEIVER extends MethodRefFlag(0x38, 0x8 * 6)
 
-    case AOT          extends MethodRefFlag(0x40, 0x40)
+    case CJN_AOT      extends MethodRefFlag(0x40, 0x40)
   }
 
   enum FieldFlag(val mask: Int) extends Flag {
@@ -245,7 +245,7 @@ object CbcFileFormat {
     case STATIC   extends FieldFlag(0x0004)
     case FINAL    extends FieldFlag(0x0008)
     case VOLATILE extends FieldFlag(0x0010)
-    case AOT      extends FieldFlag(0x0020)
+    case CJN_AOT  extends FieldFlag(0x0020)
   }
 
   case class CbcFile(bytecodeVersion: Int,

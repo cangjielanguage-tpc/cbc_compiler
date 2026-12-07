@@ -754,7 +754,7 @@ private class MethodReferencePool extends Pool[MethodReference] { self: RawPool 
 
     val hasTVars = data.typeVars.nonEmpty
     var flags = data.flags.mask
-    if (data.aotData.isDefined) flags |= MethodRefFlag.AOT.mask
+    if (data.aotData.isDefined) flags |= MethodRefFlag.CJN_AOT.mask
     if (hasTVars) flags |= MethodRefFlag.HAS_FTVARS.mask
     output.putW8(flags)
 

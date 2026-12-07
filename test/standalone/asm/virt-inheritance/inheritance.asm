@@ -7,18 +7,18 @@
 @aot.direct packageInit = "_CGP3aotiiHv"
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type aot:A
-  @flags AOT
+  @flags CJN_AOT
   @super std.core:Object@aref
   @method foo()I64
-    @flags AOT VIRTUAL
+    @flags CJN_AOT VIRTUAL
     @link "_CN3aot1A3fooHv"
   @end
   @method bar()I64
-    @flags AOT VIRTUAL
+    @flags CJN_AOT VIRTUAL
     @link "_CN3aot1A3barHv"
   @end
 @end

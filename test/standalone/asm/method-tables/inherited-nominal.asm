@@ -3,7 +3,7 @@
 @main_type "default"
 @aot_deps "cangjie-std-core"
 @type std.core:Object
-  @flags AOT
+  @flags CJN_AOT
 @end
 @type default:I
   @flags PUBLIC INTERFACE

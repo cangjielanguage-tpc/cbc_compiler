@@ -3,7 +3,7 @@
 @field_ref index_ref_0 = [Bool, default:MyOption[std.core:Object@aref]@nopt] 1 default:MyOption[std.core:Object@aref]@nopt
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type default:MyOption

@@ -27,11 +27,11 @@
 
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type aot:Basic
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
   @super std.core:Object@aref
 
   @field x I64
@@ -43,20 +43,20 @@
 @end
 
 @type aot:L1a
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
   @field f1 I64
     @flags PUBLIC
   @end
 @end
 @type aot:L1b
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
   @field f1 aot:Basic@aref
     @flags PUBLIC
   @end
 @end
 
 @type aot:L2a
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
   @field f1 aot:Basic@aref
     @flags PUBLIC
   @end
@@ -65,7 +65,7 @@
   @end
 @end
 @type aot:L2b
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
   @field f1 I64
     @flags PUBLIC
   @end
@@ -75,7 +75,7 @@
 @end
 
 @type aot:L3
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
   @field f1 aot:L2a@arec
     @flags PUBLIC
   @end
@@ -85,7 +85,7 @@
 @end
 
 @type aot:L4
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
   @field f1 I64
     @flags PUBLIC
   @end
@@ -98,7 +98,7 @@
 @end
 
 @type aot:L4c
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
   @super std.core:Object@aref
   @field f1 I64
     @flags PUBLIC

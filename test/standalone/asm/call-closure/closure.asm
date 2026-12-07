@@ -112,7 +112,7 @@
 @end
 
 @type std.core:String
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
 
   @field `mydata` std.core:Object@aref
     @flags PUBLIC
@@ -126,7 +126,7 @@
 @end
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type default

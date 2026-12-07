@@ -22,7 +22,7 @@
 
 @type default
   @method arch()U64
-    @flags FOREIGN AOT
+    @flags FOREIGN CJN_AOT
     @link "half_arch"
   @end
   @method tail(I64,F16,F16,F16,F16,F16,F16,F16,F16,F16,F16)F16
@@ -45,19 +45,19 @@ x64:
     @end
   @end
   @method identity(F16)F16
-    @flags FOREIGN AOT
+    @flags FOREIGN CJN_AOT
     @link "half_identity"
   @end
   @method rotate([F16,F16,F16])[F16,F16,F16]
-    @flags FOREIGN AOT SRET
+    @flags FOREIGN CJN_AOT SRET
     @link "half_rotate"
   @end
   @method check([F16,F16,F16])U64
-    @flags FOREIGN AOT
+    @flags FOREIGN CJN_AOT
     @link "half_check"
   @end
   @method many(F16,F16,F16,F16,F16,F16,F16,F16,[F16,F16,F16],F16)F16
-    @flags FOREIGN AOT
+    @flags FOREIGN CJN_AOT
     @link "half_many"
   @end
   @method main()I64

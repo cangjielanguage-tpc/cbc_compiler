@@ -21,10 +21,10 @@
 @method_ref clobber = default@ref clobber()F16
 
 @type std.core:Object
-  @flags AOT
+  @flags CJN_AOT
 @end
 @type aot:HalfCast
-  @flags AOT INTERFACE
+  @flags CJN_AOT INTERFACE
   @method run(F16)I64
     @flags VIRTUAL ABSTRACT
   @end
@@ -43,7 +43,7 @@
   @end
 @end
 @type aot:Holder
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
   @super std.core:Object@aref
   @type_vars 1
   @field value %0
@@ -108,7 +108,7 @@ result:
     @flags STATIC
   @end
   @method arch()U64
-    @flags FOREIGN AOT
+    @flags FOREIGN CJN_AOT
     @link "half_arch"
   @end
   @method clobber()F16

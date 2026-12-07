@@ -4,11 +4,11 @@
 @aot_deps "aot"
 
 @type std.core:Object
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
 @end
 
 @type aot:Foo
-  @flags PUBLIC AOT RECORD
+  @flags PUBLIC CJN_AOT RECORD
   @super std.core:Object@aref
   @type_vars 1
 
@@ -22,7 +22,7 @@
 @end
 
 @type aot:Bar
-  @flags PUBLIC AOT
+  @flags PUBLIC CJN_AOT
   @type_vars 1
 
   @field x %0
