@@ -8,6 +8,7 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
+import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
@@ -75,7 +76,7 @@ class CbcFileEncoderSuite extends AnyFunSuite with Matchers {
       Seq("@constraints Nil I[%0] @ref", "@type_vars 2"),
       Seq("@constraints Nil I[%0] @ref"))) {
       val builder = CbcFileFormat.newBuilder()
-      NewAsmParser(builder, Seq("@extension Container[%0, %1] @ref") ++ lines ++ Seq("@end")).parse() shouldBe true
+      NewAsmParser(builder, Seq("@extension Container[%0, %1] @ref") ++ lines ++ Seq("@end"), Arch.AMD64).parse() shouldBe true
       builder.build().extensions.head.genericConstraints shouldBe
         Seq(BuiltinSignature.Nil, TypeSignature("I", Seq(ClassTypeVariable(0)), true))
     }
@@ -86,7 +87,7 @@ class CbcFileEncoderSuite extends AnyFunSuite with Matchers {
       Seq("@type_vars 2", "@constraints I @ref"),
       Seq("@constraints I @ref", "@type_vars 2"))) {
       val builder = CbcFileFormat.newBuilder()
-      NewAsmParser(builder, Seq("@extension Container[%0] @ref") ++ lines ++ Seq("@end")).parse() shouldBe false
+      NewAsmParser(builder, Seq("@extension Container[%0] @ref") ++ lines ++ Seq("@end"), Arch.AMD64).parse() shouldBe false
     }
   }
 
