@@ -18,6 +18,7 @@ trait StackPtrsDataGenerator { self: Universe with BackEnd with CodeGenerator =>
     case p: Param => 
       (rootMethod.hasRetByValParameter && p.num == rootMethod.getRetByValArgIdx && !rootMethod.getReturnType.isTypeVariable) 
       || p.formalType.isRecord
+    case _: TailPointer => true
     case load: LoadTailParam => load.tpe.isRecordAddrType
     case _: StackAlloc => !n.isInstanceOf[StackAlloc] // producer is StackAlloc but not the node itself
     case n: GetFieldSeqRef => valueOf(n.baseRef).producer.isInstanceOf[DerivedPtr.Local]
