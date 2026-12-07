@@ -14,7 +14,7 @@ import com.huawei.excelsior.jet.assembler.Segment
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, FieldFlag, MethodFlag, TypeEnumKind, TypeFlag}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.{Assembler, LivenessInfoCollector}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector.LiveState
-import com.huawei.excelsior.jet.assembler.cbc.{CbcFileEncoder, CbcFileFormat, ExceptionTable, SourceCodeInfo}
+import com.huawei.excelsior.jet.assembler.cbc.{AotCodeTable, CbcFileEncoder, CbcFileFormat, ExceptionTable, SourceCodeInfo}
 import com.huawei.excelsior.jet.compiler.TypeProvider
 import com.huawei.excelsior.jet.compiler.abi.XTableGenerator
 import com.huawei.excelsior.jet.compiler.cangjie.CangjieEnumInfo
@@ -54,7 +54,8 @@ object CbcFileEncoderAdapter {
     "$P$" + aotName
   }
 
-  def generate(builder: CbcFileFormat.Builder, output: Path, generationTarget: GenerationTarget = CBC): Unit = {
+  def generate(builder: CbcFileFormat.Builder, output: Path,
+               generationTarget: GenerationTarget = CBC): Option[AotCodeTable] = {
     for (t <- typeDefs.accumulate) {
       TypeWrapper(t).build(builder.newTypeBuilder())
       if (t.isCangjieExtend && t.getDeclaredSuperInterfaces.nonEmpty && t.isCHIRDef) {
@@ -98,13 +99,21 @@ object CbcFileEncoderAdapter {
     builder.addForeignLibs((foreignLibs :+ "stdFFI").distinct.mkString(":"))
 
     val result = builder.build()
+
+    // The object file needs to know which table slot each machine-code call
+    // reaches, and that numbering is also what the `.cbc` payload records, so
+    // it is collected once from the built file and handed to both writers.
+    val aotTable = AotCodeTable.collect(result)
+
     Using.resource(DataOutput.from(output)) { out =>
-      val encoder = CbcFileEncoder(result)
+      val encoder = CbcFileEncoder(result, aotTable)
       encoder.generate(out)
       if (env.enabled(BoolOption.LogCbcFileStats)) {
         encoder.printStats(xscala.io.stdout)
       }
     }
+
+    Option.when(aotTable.methods.nonEmpty)(aotTable)
   }
 
   def sendCode(m: Method, seg: Segment, literalsOffset: Int,

@@ -9,7 +9,7 @@ package com.huawei.excelsior.jet.compiler.o2lib.projectsystem.cangjie
 
 import com.huawei.excelsior.common.Arch.CBC
 import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
-import com.huawei.excelsior.common.{JetDirs, Language}
+import com.huawei.excelsior.common.{Environment, JetDirs, Language}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat
 import com.huawei.excelsior.jet.common.XString
 import com.huawei.excelsior.jet.compiler.Env.*
@@ -43,6 +43,9 @@ import xscala.io.{DataInput, DataOutput, Path}
 import xscala.util.UInt
 import java.nio.file.{Files, Paths}
 import com.huawei.excelsior.jet.assembler.cbc.NewAsmParser
+import com.huawei.excelsior.jet.assembler.cbc.{AotCodeTable, ForeignSymbol}
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileObjectWriter
+import com.huawei.excelsior.objfile.elf.Elf64Writer
 
 import scala.collection.mutable
 import scala.util.Using
@@ -227,6 +230,12 @@ object CangjieMain {
     }
   }
 
+  /** Foreign functions the machine-code bodies call, in the order the `.asm`
+    * files that declare them were parsed. The object writer binds them at the
+    * end, so they have to survive past the parser that collected them.
+    */
+  private val foreignSymbols = mutable.ArrayBuffer.empty[ForeignSymbol]
+
   private def parsingStage(builder: CbcFileFormat.Builder, p: CangjieProject): Unit = {
 
     xiEnv.info.print("\\n------------------------  Parsing Stage  ---------------------------------------\\n\\n")
@@ -254,10 +263,11 @@ object CangjieMain {
           import scala.jdk.CollectionConverters.*
           val path = Paths.get(name).normalize()
           val lines = Files.readAllLines(path)
-          val successful = NewAsmParser(builder, lines.asScala.toSeq).parse()
-          if (!successful) {
+          val parser = NewAsmParser(builder, lines.asScala.toSeq, Environment.TARGET_CPU_ARCH)
+          if (!parser.parse()) {
             shouldNotReachHere(s"Failed to parse: $name")
           }
+          foreignSymbols ++= parser.foreignSymbols
         } else {
           shouldNotReachHere(s"Unknown input file format: ${src.getName}")
         }
@@ -472,6 +482,20 @@ object CangjieMain {
     Path(xiEnv.config.equation("outputname").toString + ".cbc")
   }
 
+  /// The object file is an addition to the `.cbc`, written only when the unit
+  /// actually has machine-code methods. Both files describe the same unit and
+  /// share the numbering of its reference tables, which is why the table comes
+  /// back from the `.cbc` writer rather than being collected a second time.
+  private def writeObjectFile(aotTable: AotCodeTable): Unit = {
+    val cbcPath = getOutputCbcPath
+    val name = cbcPath.name.stripSuffix(".cbc")
+    val objectFile = CbcFileObjectWriter.write(
+      aotTable, foreignSymbols.toIndexedSeq, name, Environment.TARGET_CPU_ARCH)
+    Using.resource(DataOutput.fromFile(Path(name + ".o").toString)) { out =>
+      Elf64Writer.writeTo(objectFile, out)
+    }
+  }
+
   private def getMetaCbcPath: Path = {
     val outputName = xiEnv.config.equation("outputname").toString
     env.pdb.getFile(Path(outputName).name + ".cbc")
@@ -526,9 +550,10 @@ object CangjieMain {
     xiEnv.config.setEquation2("CPURequirements", xiEnv.config.equation("CompilerCPURequirements"))
 
     if (targetArch == CBC) {
-      O2Env.stage(Stage.CBCFileGenerator) {
+      val aotTable = O2Env.stage(Stage.CBCFileGenerator) {
         CBCFileGenerator.generate(cbcBuilder, getOutputCbcPath)
       }
+      aotTable.foreach(writeObjectFile)
       xPDB.closeAll()
     } else {
       if (genDwarf) {
