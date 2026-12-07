@@ -351,12 +351,19 @@ trait FastRegAlloc { self: Universe with BackEnd =>
 
       // 2. Select resources for results and spoiled
       val allocated = emptyMSet()
+      lazy val trapOnlyVolatiles = volatileResources(node, ExitKind.TRAP) &~ volatileResources(node, ExitKind.NORMAL)
       for (wrapper <- singles ++ others) {
         if (wrapper.candidates.isEmpty) {
           assert(!wrapper.target.hasValueUses) // E.g. [[CheckCast]] // TODO: may be useless with standard lowering
           wrapper.selection = InvalidResource
         } else {
-          wrapper.selection = selectBestFrom(wrapper.candidates &~ allocated)
+          val available = wrapper.candidates &~ allocated
+          if (available.isEmpty && wrapper.target == null && wrapper.candidates.isSingleton &&
+              trapOnlyVolatiles.contains(wrapper.candidates.head) && results.exists(_.selection == wrapper.candidates.head)) {
+            wrapper.selection = wrapper.candidates.head
+          } else {
+            wrapper.selection = selectBestFrom(available)
+          }
           allocated += wrapper.selection
           untouchable += wrapper.selection
         }
