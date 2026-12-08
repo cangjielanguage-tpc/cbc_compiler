@@ -64,10 +64,10 @@ class AsmTestSuite(TestSuite):
         # it: the dylib path variable covers this directory, so
         # @foreign_libs "<name>" in the .asm resolves to it.
         #
-        # The unit resolves `cbc_register` from the interpreter library, and
-        # links against it explicitly instead of relying on the launcher's
-        # global scope. No rpath: envsetup.sh already puts the toolchain libs
-        # on the library path.
+        # The unit resolves `engine_register_aot_unit` from the interpreter
+        # library, and links against it explicitly instead of relying on the
+        # launcher's global scope. No rpath: envsetup.sh already puts the
+        # toolchain libs on the library path.
         if res == 0 and (wdir / f"{name}.o").is_file():
             link_err = io.StringIO()
             res = await run_in_toolchain(

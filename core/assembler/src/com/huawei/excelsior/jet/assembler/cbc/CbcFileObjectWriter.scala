@@ -57,7 +57,7 @@ object CbcFileObjectWriter {
   /** Runtime entry point the init stub hands the descriptor to. It is
     * undefined in the object and resolved from the interpreter library.
     */
-  private val Registrar = "cbc_register"
+  private val Registrar = "engine_register_aot_unit"
 
   /** Names of the init stub and of the descriptor it hands over. */
   private val InitStub = "cbc_init"
