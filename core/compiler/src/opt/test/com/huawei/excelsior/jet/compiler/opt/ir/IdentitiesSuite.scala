@@ -150,6 +150,38 @@ class IdentitiesSuite extends CompilerSuite with Identities with GlobalNodesBuil
     }
   }
 
+  test("Float16 constant arithmetic") {
+    val one = HConst.fromBits(0x3c00)
+    val next = HConst.fromBits(0x3c01)
+    val halfUlp = HConst.fromBits(0x1000)
+    val leastSubnormal = HConst.fromBits(0x0001)
+    val negativeZero = HConst.fromBits(0x8000)
+    val largest = HConst.fromBits(0x7bff)
+
+    Add(one, halfUlp) shouldBe one
+    Add(next, halfUlp) shouldBe HConst.fromBits(0x3c02)
+    Add(largest, largest) shouldBe HConst.fromBits(0x7c00)
+    Add(negativeZero, negativeZero) shouldBe negativeZero
+    Sub(HConst.fromBits(0x0400), leastSubnormal) shouldBe HConst.fromBits(0x03ff)
+    Sub(one, one) shouldBe HConst.fromBits(0x0000)
+    Mul(leastSubnormal, HConst.fromBits(0x3800)) shouldBe HConst.fromBits(0x0000)
+    Mul(leastSubnormal, HConst.fromBits(0x3e00)) shouldBe HConst.fromBits(0x0002)
+    Neg(HalfType)(HConst.fromBits(0x0000)) shouldBe negativeZero
+    Neg(HalfType)(negativeZero) shouldBe HConst.fromBits(0x0000)
+  }
+
+  test("Float16 non-finite arithmetic stays in the IR") {
+    val inf = HConst.fromBits(0x7c00)
+    val negativeInf = HConst.fromBits(0xfc00)
+    val nan = HConst.fromBits(0x7c01)
+    val zero = HConst.fromBits(0)
+
+    Add(inf, negativeInf) shouldBe a [Add]
+    Sub(inf, inf) shouldBe a [Sub]
+    Mul(zero, inf) shouldBe a [Mul]
+    Neg(HalfType)(nan) shouldBe a [Neg]
+  }
+
   test("add identity") {
     val lv = Long.MaxValue
     for ((v1, v2, res) <- Seq(

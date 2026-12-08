@@ -86,8 +86,14 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
       // sync regions form tree-structure with constant root. Should not be folded.
       false
 
+    case op: (Add | Sub | Mul | Neg) if op.tpe == HalfType =>
+      op.valueArgs.forall {
+        case HConst(bits) => (bits & 0x7c00) != 0x7c00
+        case _ => false
+      }
+
     case _ if node.tpe == HalfType || node.valueArgs.exists(_.isInstanceOf[HConst]) =>
-      // The constant folder does not implement Float16 operations.
+      // Other Float16 operations are not folded yet.
       false
 
     case _: UniversalGeneric.ConvertHolder =>
@@ -211,12 +217,25 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
       }
     }
 
+    // Double represents these operands and their sums, differences and products exactly.
+    private def finiteHalfToDouble(bits: Int): Double = {
+      val exponent = (bits >>> 10) & 0x1f
+      val fraction = bits & 0x3ff
+      val magnitude = if (exponent == 0) {
+        Math.scalb(fraction.toDouble, -24)
+      } else {
+        Math.scalb((0x400 | fraction).toDouble, exponent - 25)
+      }
+      if ((bits & 0x8000) == 0) magnitude else -magnitude
+    }
+
     @annotation.strictfp
     private def apply(add: Add): Node = {
       (add.l, add.r) match {
         case (IntegralConst(v1), IntegralConst(v2)) => IntegralConst(add.tpe)(v1 + v2)
         case (FConst(v1), FConst(v2)) => FConst(v1 + v2)
         case (DConst(v1), DConst(v2)) => DConst(v1 + v2)
+        case (HConst(v1), HConst(v2)) => HConst(finiteHalfToDouble(v1) + finiteHalfToDouble(v2))
       }
     }
 
@@ -226,6 +245,7 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
         case (IntegralConst(v1), IntegralConst(v2)) => IntegralConst(sub.tpe)(v1 - v2)
         case (FConst(v1), FConst(v2)) => FConst(v1 - v2)
         case (DConst(v1), DConst(v2)) => DConst(v1 - v2)
+        case (HConst(v1), HConst(v2)) => HConst(finiteHalfToDouble(v1) - finiteHalfToDouble(v2))
       }
     }
 
@@ -235,6 +255,7 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
         case IntegralConst(v) => IntegralConst(neg.tpe)(-v)
         case FConst(v) => FConst(-v)
         case DConst(v) => DConst(-v)
+        case HConst(bits) => HConst.fromBits(bits ^ 0x8000)
       }
     }
 
@@ -244,6 +265,7 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
         case (IntegralConst(v1), IntegralConst(v2)) => IntegralConst(mul.tpe)(v1 * v2)
         case (FConst(v1), FConst(v2)) => FConst(v1 * v2)
         case (DConst(v1), DConst(v2)) => DConst(v1 * v2)
+        case (HConst(v1), HConst(v2)) => HConst(finiteHalfToDouble(v1) * finiteHalfToDouble(v2))
       }
     }
 
