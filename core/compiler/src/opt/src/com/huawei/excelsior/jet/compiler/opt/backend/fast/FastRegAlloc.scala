@@ -351,21 +351,18 @@ trait FastRegAlloc { self: Universe with BackEnd =>
 
       // 2. Select resources for results and spoiled
       val allocated = emptyMSet()
-      lazy val trapOnlyVolatiles = volatileResources(node, ExitKind.TRAP) &~ volatileResources(node, ExitKind.NORMAL)
       for (wrapper <- singles ++ others) {
         if (wrapper.candidates.isEmpty) {
           assert(!wrapper.target.hasValueUses) // E.g. [[CheckCast]] // TODO: may be useless with standard lowering
           wrapper.selection = InvalidResource
         } else {
-          val available = wrapper.candidates &~ allocated
-          // A fixed result register can also be clobbered on the exceptional exit, where no result is written.
-          // The result already reserved that register, so selectBestFrom would receive an empty set.
-          // Keep the register in spoiled so live values can be saved before the instruction.
-          if (available.isEmpty && wrapper.target == null && wrapper.candidates.isSingleton &&
-              trapOnlyVolatiles.contains(wrapper.candidates.head) && results.exists(_.selection == wrapper.candidates.head)) {
-            wrapper.selection = wrapper.candidates.head
+          // A singleton fixes the resource, so subtracting allocated could remove its only valid choice.
+          // For example, a result tied to an argument can share a register with a trap-exit clobber.
+          // Both entries share one reservation: allocate() spoils the old value before installing the result.
+          wrapper.selection = if (wrapper.candidates.isSingleton) {
+            wrapper.candidates.head
           } else {
-            wrapper.selection = selectBestFrom(available)
+            selectBestFrom(wrapper.candidates &~ allocated)
           }
           allocated += wrapper.selection
           untouchable += wrapper.selection
