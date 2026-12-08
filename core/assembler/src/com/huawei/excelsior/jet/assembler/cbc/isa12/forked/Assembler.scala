@@ -18,7 +18,6 @@ import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler.{CC, Checked, Comm
 import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler.LoadAccessKind.{LD_F16, LD_F32, LD_F64, LD_REC, LD_REF}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler.StoreAccessKind.{ST_F32, ST_F64, ST_REF}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler.{LoadAccessKind, StoreAccessKind}
-import com.huawei.excelsior.jet.assembler.cbc.isa12.Float16
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Assembler.Opcode.CallInterf
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Assembler.RegGroup.{DivCheck, NullCheck}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.{LivenessAnalyzer, LivenessInfoCollector, Assembler as OldAssembler}
@@ -103,7 +102,7 @@ trait ForkedAssembler {
 
   def fmovi(r: FR, fimm: Double, w: AsmWidth): Unit = {
     if (Width(w) == Width.W16) {
-      fmovi16Bits(r, Float16.bits(fimm))
+      fmovi16Bits(r, MathUtils.doubleToFloat16Bits(fimm))
     } else if (Width(w) == W32) {
       stream
         .opc8(Opcode.FMov32i)

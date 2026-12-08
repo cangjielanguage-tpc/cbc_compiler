@@ -420,4 +420,20 @@ class MathUtilsSuite extends AnyFunSuite {
     assert(umulh(-6900413673144823051L, 7807569112197259409L) == 4886974754702329391L)
     assert(umulh(7303644825733277849L, 4063591318380238505L) == 1608903315825869098L)
   }
+
+  test("double rounds directly to float16 with ties to even") {
+    val cases = Seq(
+      (0.0, 0x0000), (-0.0, 0x8000), (1.0, 0x3c00),
+      (65504.0, 0x7bff), (65520.0, 0x7c00),
+      (Math.scalb(1.0, -14), 0x0400), (Math.scalb(1.0, -24), 1),
+      (Math.scalb(1.0, -25), 0), (Math.nextUp(Math.scalb(1.0, -25)), 1),
+      (1.00048828125, 0x3c00), (1.0004882812500002, 0x3c01),
+      (1.00146484375, 0x3c02), (1.0014648437499998, 0x3c01),
+      (Double.PositiveInfinity, 0x7c00), (Double.NegativeInfinity, 0xfc00)
+    )
+    for ((value, expected) <- cases) {
+      assert(doubleToFloat16Bits(value) == expected, s"$value")
+    }
+    assert((doubleToFloat16Bits(Double.NaN) & 0x7fff) > 0x7c00)
+  }
 }

@@ -377,4 +377,31 @@ object MathUtils {
 
   /** Returns minimal representable signed value with given width sign-extended to 64 bits. */
   def minExtended(width: Int) = (-1L) << ((width - 1) ensuring isBitNumber64 _)
+
+  /** Encodes a Double directly as IEEE 754 binary16. */
+  def doubleToFloat16Bits(value: Double): Int = {
+    val raw = java.lang.Double.doubleToRawLongBits(value)
+    val sign = ((raw >>> 48) & 0x8000).toInt
+    val exponent = ((raw >>> 52) & 0x7ff).toInt
+    val fraction = raw & 0x000fffffffffffffL
+
+    if (exponent == 0x7ff) {
+      val payload = if (fraction == 0) 0 else ((fraction >>> 42).toInt | 0x200)
+      return sign | 0x7c00 | payload
+    }
+
+    val unbiased = exponent - 1023
+    if (unbiased > 15) return sign | 0x7c00
+    if (unbiased < -25) return sign
+
+    val significand = fraction | (1L << 52)
+    val shift = if (unbiased >= -14) 42 else 28 - unbiased
+    val truncated = significand >>> shift
+    val remainder = significand & ((1L << shift) - 1)
+    val halfway = 1L << (shift - 1)
+    val increment = remainder > halfway || (remainder == halfway && (truncated & 1) != 0)
+    val rounded = truncated.toInt + (if (increment) 1 else 0)
+    val exponentBits = if (unbiased >= -14) (unbiased + 14) << 10 else 0
+    sign | (exponentBits + rounded)
+  }
 }

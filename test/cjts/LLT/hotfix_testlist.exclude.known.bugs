@@ -186,29 +186,6 @@ compiler/Sema/ffi/c_type_in_generictype.cj
 API/std/unittest/prop_test/coverage_guided/dbg.cj
 compiler/Mangle/MangledName/mangle11_func.cj
 
-# bug 145 (not implemented: cast from TU<*>)
-compiler/CHIROpt/match/testSwitch4_11.cj
-compiler/CodegenCHIR/tryCatch/tryTypeCast/tryTypeCast_10.cj
-compiler/CodegenCJNative/runtime/addrspacecast_verifier.cj
-compiler/CodegenCommon/break/main.cj
-compiler/CodegenCommon/instanceOf/tuple/main_01.cj
-compiler/CodegenCommon/instanceOf/tuple/main_02.cj
-compiler/CodegenCommon/tuple/tuple_assign1.cj
-compiler/CodegenCommon/tuple/tuple_assign2.cj
-compiler/CodegenCommon/tuple/tuple_typecast.cj
-compiler/CodegenCommon/typecast/tuple2tuple/tuple2tuple1.cj
-compiler/CodegenCommon/typecast/tuple2tuple/tuple2tuple2.cj
-compiler/CodegenCommon/typecast/tuple2tuple/tupleptr2tuple2.cj
-compiler/Sema/assign/multipleAssignExpr/case07.cj
-compiler/Sema/function/nest_function_generic_inst02.cj
-compiler/Sema/type/subtype_03.cj
-
-# bug 146 (not implemented: cast from b to u64)
-compiler/Sema/PatternMatching/MatchExpression/match027.cj
-compiler/Sema/PatternMatching/MatchExpression/match028.cj
-compiler/CodegenCommon/overflow/cmpfuzz/test_3_main.cj
-compiler/Sema/if-let-expr/enhancedcondition/or_left_exhaustive.cj
-
 # bug 147 (not supported yet: typeinfo_factory.cpp:960)
 compiler/CodegenCJNative/demangle/decl/exception_throw2.cj
 compiler/CodegenCJNative/demangle/decl/lambda_decl1.cj
@@ -435,11 +412,8 @@ API/std/unittest/mock/compiler/ensurePreparedToMock/default_methods.cj
 compiler/CodegenCJNative/record/override_cpointer_wrapper_return_with_concrete_type.cj
 compiler/CHIR/UG/ClosureConversion/staticFunc04.cj
 
-# bug 222 (castIdentity: F16/F32/F64)
-API/std/core/test_mathextension.cj
-API/std/libast/tokens/toString/test_004.cj
+# bug 285 (Collapsing distinct closure captures with the same name)
 compiler/CHIR/AST2CHIR/bugfix/bugfix4/test.cj
-compiler/CHIR/package/package01/test1.cj
 
 # bug 180 (Stack trace printing issues)
 compiler/CodegenCJNative/trycatch/unreachable.cj
@@ -458,9 +432,6 @@ API/std/math/numeric/decimal/test_property.cj
 # bug 236 (missing software in llt container)
 API/std/core/exclusiveScope/c_interop.cj
 API/std/unittest/report_bench_html/report_html_no_gnuplot.cj
-
-# bug 237 (unexpected cast base: 13:UnboxLea)
-compiler/CodegenCJNative/record/record_5.cj
 
 # bug 241 (method from class and interface extend conflicted and wrong one was selected)
 compiler/Sema/generics/generic_member/pkg01/main.cj
