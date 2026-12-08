@@ -1,3 +1,8 @@
+import std.sync.{AtomicBool, SyncCounter}
+
+let exceptionCount = 100000
+var garbage: Array<Int64> = [0]
+
 class Marker {
     let value: Int64
 
@@ -47,7 +52,7 @@ func negateOrReadMarker(value: Int64, expected: Int64): Int64 {
 }
 
 func testOverflow(): Bool {
-    for (i in 0..350000) {
+    for (i in 0..exceptionCount) {
         let actual = readAfterOverflow(Int64.Max, 1, i)
         if (actual != i) {
             println("Wrong value after overflow: expected ${i}, got ${actual}")
@@ -58,7 +63,7 @@ func testOverflow(): Bool {
 }
 
 func testCheckedCast(): Bool {
-    for (i in 0..350000) {
+    for (i in 0..exceptionCount) {
         let actual = readAfterCast(Int64.Max, i)
         if (actual != i) {
             println("Wrong value after checked cast: expected ${i}, got ${actual}")
@@ -70,7 +75,7 @@ func testCheckedCast(): Bool {
 
 @OverflowWrapping
 func testDivision(): Bool {
-    for (i in 0..700000) {
+    for (i in 0..(2 * exceptionCount)) {
         let divisor = i & 1
         let expected = if (divisor == 0) { i + 1 } else { i }
         let actual = divideOrReadMarker(i, divisor, i + 1)
@@ -84,7 +89,7 @@ func testDivision(): Bool {
 
 @OverflowWrapping
 func testNegation(): Bool {
-    for (i in 0..700000) {
+    for (i in 0..(2 * exceptionCount)) {
         let overflows = (i & 1) == 0
         let value = if (overflows) { Int64.Min } else { i }
         let expected = if (overflows) { i + 1 } else { -i }
@@ -107,18 +112,41 @@ func negateForGC(value: Int64): Int64 {
     return -value
 }
 
+@OverflowThrowing
+func castForGC(value: Int64): Int8 {
+    return Int8(value)
+}
+
+@OverflowWrapping
+func testCheckedCastGCMap(): Bool {
+    var caught = 0
+    for (i in 0..(2 * exceptionCount)) {
+        let value = if ((i & 1) == 0) { Int64.Max } else { i & 127 }
+        try {
+            if (Int64(castForGC(value)) != value) { return false }
+        } catch (_: OverflowException) {
+            caught += 1
+        }
+    }
+    if (caught != exceptionCount) {
+        println("Wrong checked cast exception count: ${caught}")
+        return false
+    }
+    return true
+}
+
 @OverflowWrapping
 func testDivisionGCMap(): Bool {
     var caught = 0
     // Repeated exception allocation makes GC visit the throwing CBC frame.
-    for (i in 0..700000) {
+    for (i in 0..(2 * exceptionCount)) {
         try {
             if (divideForGC(i, i & 1) != i) { return false }
         } catch (_: ArithmeticException) {
             caught += 1
         }
     }
-    if (caught != 350000) {
+    if (caught != exceptionCount) {
         println("Wrong division exception count: ${caught}")
         return false
     }
@@ -128,7 +156,7 @@ func testDivisionGCMap(): Bool {
 @OverflowWrapping
 func testNegationGCMap(): Bool {
     var caught = 0
-    for (i in 0..700000) {
+    for (i in 0..(2 * exceptionCount)) {
         let value = if ((i & 1) == 0) { Int64.Min } else { i }
         try {
             if (negateForGC(value) != -i) { return false }
@@ -136,7 +164,7 @@ func testNegationGCMap(): Bool {
             caught += 1
         }
     }
-    if (caught != 350000) {
+    if (caught != exceptionCount) {
         println("Wrong negation exception count: ${caught}")
         return false
     }
@@ -144,11 +172,27 @@ func testNegationGCMap(): Bool {
 }
 
 main(): Int64 {
-    println(testOverflow())
-    println(testCheckedCast())
-    println(testDivision())
-    println(testNegation())
-    println(testDivisionGCMap())
-    println(testNegationGCMap())
+    let stop = AtomicBool(false)
+    let started = SyncCounter(1)
+    let worker = spawn {
+        garbage = Array<Int64>(2048, repeat: 0)
+        started.dec()
+        while (!stop.load()) {
+            garbage = Array<Int64>(2048, repeat: 0)
+        }
+    }
+    started.waitUntilZero()
+    try {
+        println(testOverflow())
+        println(testCheckedCast())
+        println(testCheckedCastGCMap())
+        println(testDivision())
+        println(testNegation())
+        println(testDivisionGCMap())
+        println(testNegationGCMap())
+    } finally {
+        stop.store(true)
+        worker.get()
+    }
     return 0
 }

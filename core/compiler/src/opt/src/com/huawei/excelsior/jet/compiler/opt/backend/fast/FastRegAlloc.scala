@@ -358,6 +358,9 @@ trait FastRegAlloc { self: Universe with BackEnd =>
           wrapper.selection = InvalidResource
         } else {
           val available = wrapper.candidates &~ allocated
+          // A fixed result register can also be clobbered on the exceptional exit, where no result is written.
+          // The result already reserved that register, so selectBestFrom would receive an empty set.
+          // Keep the register in spoiled so live values can be saved before the instruction.
           if (available.isEmpty && wrapper.target == null && wrapper.candidates.isSingleton &&
               trapOnlyVolatiles.contains(wrapper.candidates.head) && results.exists(_.selection == wrapper.candidates.head)) {
             wrapper.selection = wrapper.candidates.head
