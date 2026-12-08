@@ -26,6 +26,9 @@ from pathlib import Path
 TEST_DIR = Path(__file__).resolve().parent
 TOOL_SH = TEST_DIR.parent / "tool.sh"
 LOCAL_PATCH_GEN = TEST_DIR.parents[1] / "scripts" / "patch-gen"
+MACOS = sys.platform == "darwin"
+DYLIB_EXT = ".dylib" if MACOS else ".so"
+DYLIB_PATH_VAR = "DYLD_LIBRARY_PATH" if MACOS else "LD_LIBRARY_PATH"
 
 
 def run(cmd, cwd, env, capture=False):
@@ -49,9 +52,9 @@ def tool_env(toolchain: str) -> dict:
     env["TOOLCHAIN"] = toolchain  # consumed by test/tool.sh
     env["CANGJIE_STDX_PATH"] = os.path.expanduser(
         env.get("CANGJIE_STDX_PATH", f"{toolchain}/stdx/dynamic/stdx"))
-    # The plugin loads libstdx.plugin.manager.so from the stdx dir itself.
-    env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [
-        env["CANGJIE_STDX_PATH"], env.get("LD_LIBRARY_PATH", "")]))
+    # The plugin loads the stdx.plugin.manager library from the stdx dir itself.
+    env[DYLIB_PATH_VAR] = os.pathsep.join(filter(None, [
+        env["CANGJIE_STDX_PATH"], env.get(DYLIB_PATH_VAR, "")]))
     return env
 
 
@@ -182,7 +185,7 @@ def main() -> int:
         print("Fail: cannot build lib/hotfix.a")
         return 1
 
-    plugin = os.path.join(toolchain, "tools", "lib", "libhotfix-plugin.so")
+    plugin = os.path.join(toolchain, "tools", "lib", f"libhotfix-plugin{DYLIB_EXT}")
     failed = []
     passed = 0
     for level in args.compile_level:
