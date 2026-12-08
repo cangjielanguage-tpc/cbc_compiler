@@ -110,20 +110,40 @@ object Build {
 
   lazy val copyAotJar = taskKey[File]("Copies the assembled aot.jar to cbc-compiler.jar")
 
+  private val staticNolibcFlags = Seq("--static-nolibc")
+
+  private lazy val staticMuslFlags: Seq[String] = {
+    if (env.arch == "amd64") {
+      // Fully static executable linked against musl libc
+      //   https://www.graalvm.org/jdk25/reference-manual/native-image/guides/build-static-executables/
+      // at the time of writing glibc is not supported
+      Seq("--static", "--libc=musl")
+    } else {
+      // GraalVM does not support --libc=musl on aarch64 (https://github.com/oracle/graal/pull/14623)
+      println("[warn] GraalVM does not support --libc=musl on aarch64; falling back to --static-nolibc")
+      staticNolibcFlags
+    }
+  }
+
   private def nativeImageSettings(outputName: String, jarTask: TaskKey[File] = assembly) = Def.settings(
-    TaskKey[Unit]("nativeImage", s"Builds target/$outputName using GraalVM Native Image") := {
+    nativeImageTask(outputName, jarTask, fullyStatic = false),
+    nativeImageTask(outputName, jarTask, fullyStatic = true),
+  )
+
+  private def nativeImageTask(outputName: String, jarTask: TaskKey[File], fullyStatic: Boolean) = {
+    val (name, flags) = if (fullyStatic) ("nativeImageStatic", staticMuslFlags)
+                        else             ("nativeImage"      , staticNolibcFlags)
+    TaskKey[Unit](name,
+      s"Builds target/$outputName using GraalVM Native Image (${flags.mkString(" ")})") := {
       val jar = jarTask.value
       val output = target.value / outputName
+      val log = streams.value.log
 
       nativeImageBinary match {
         case None => throw new MessageOnlyException(s"native-image not found for graalvm=${env.graalvm}")
 
         case Some(binary) =>
-          streams.value.log.info(s"Building $outputName with $binary")
-          // GraalVM does not support --libc=musl on aarch64
-          // (https://github.com/oracle/graal/pull/14623),
-          // so fall back to an almost-static binary there.
-          val staticFlags = if (env.arch == "amd64") Seq("--static", "--libc=musl") else Seq("--static-nolibc")
+          log.info(s"Building $outputName with $binary")
           val command = Seq(
             binary,
             "-J-Xmx5g",
@@ -132,7 +152,7 @@ object Build {
             // calls sun.misc.Unsafe::objectFieldOffset, which warns at image runtime.
             // Remove together with the scala 3.8 upgrade (https://github.com/scala/scala3/pull/24109).
             "--sun-misc-unsafe-memory-access=allow",
-          ) ++ staticFlags ++ Seq(
+          ) ++ flags ++ Seq(
             s"-J-XX:ActiveProcessorCount=${env.graalvmParallelism}",
             "-jar", jar.absolutePath,
             "-o", output.absolutePath,
@@ -140,10 +160,10 @@ object Build {
           if (command.! != 0) {
             throw new MessageOnlyException(s"native-image failed: ${command.mkString(" ")}")
           }
-          writeNativeInfo(jar, output, streams.value.log)
+          writeNativeInfo(jar, output, log)
       }
-    },
-  )
+    }
+  }
 
   lazy val commonSourceLayout = Compile / unmanagedSourceDirectories := Seq(baseDirectory.value / "src")
   lazy val commonTestLayout   = Test    / unmanagedSourceDirectories := Seq(baseDirectory.value / "test")
