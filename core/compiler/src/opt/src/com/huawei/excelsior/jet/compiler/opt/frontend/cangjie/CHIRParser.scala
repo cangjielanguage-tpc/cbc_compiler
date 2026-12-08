@@ -727,11 +727,7 @@ trait CHIRParser
 
         val sig = resolver.typeSig(e.resultTpe)
 
-        def adjustRes(n: Node) = if (sig == Float16) ValueConvert(AsmType.F32, AsmType.F16)(n) else n
-
         def adjustArg(n: Node) = sig match {
-          case Float16 =>
-            ValueConvert(AsmType.F16, AsmType.F32)(n)
           case sig: SignatureType.Integral if sig.isShortIntegral =>
             BitFieldExtract(IntType, 0, sig.bits, signExtension = sig.signed, n)
           case _ =>
@@ -739,7 +735,7 @@ trait CHIRParser
         }
 
         val arg = adjustArg(state(e.operand))
-        val tpe = if (sig == Float16) FloatType else arg.tpe
+        val tpe = arg.tpe
         assert(tpe != ValueType, arg)
 
         def adjustBool(n: Node): Node = {
@@ -761,7 +757,7 @@ trait CHIRParser
           case CHIR.Unary.Kind.Not => CondVal(negated = true)(Cmp(tpe, Condition.NE)(adjustBool(arg), IntegralConst(tpe)(0)))
           case CHIR.Unary.Kind.BitNot => Xor(arg, IntegralConst(tpe)(-1))
         }
-        state(e) = adjustRes(n)
+        state(e) = n
 
       case e: CHIR.Binary =>
         import SignatureType.*
@@ -773,11 +769,7 @@ trait CHIRParser
 
         val resSig = resolver.typeSig(e.resultTpe)
 
-        def adjustRes(n: Node) = if (resSig == Float16) ValueConvert(AsmType.F32, AsmType.F16)(n) else n
-
         def adjustArg(n: Node, argSig: SignatureType) = argSig match {
-          case Float16 =>
-            ValueConvert(AsmType.F16, AsmType.F32)(n)
           case sig: SignatureType.Integral if sig.isShortIntegral =>
             BitFieldExtract(IntType, 0, sig.bits, signExtension = sig.signed, n)
           case _ =>
@@ -787,7 +779,7 @@ trait CHIRParser
         val l = adjustArg(lraw, sig)
         val r = adjustArg(rraw, rsig)
 
-        val tpe = if (sig == Float16) FloatType else l.tpe
+        val tpe = l.tpe
 
         val n = (resSig: @unchecked) match {
           case Boolean =>
@@ -908,7 +900,7 @@ trait CHIRParser
                 SaturatingOp(tpe, width, kind, signed)(larg, rarg)
             }
         }
-        state(e) = adjustRes(n)
+        state(e) = n
 
       case e: CHIR.Allocate =>
         val allocType = e.allocatedType
@@ -1540,45 +1532,36 @@ trait CHIRParser
             BFX(toTpe, 0, (32 min to.bits), signExtension = true, value)
 
           case (from: Integral, to: FloatingPoint) =>
-            val fpToAsm = if (toAsm == F16) F32 else toAsm
-            val res = fromAsm match {
-              case U32 =>
+            fromAsm match {
+              case U32 if toAsm != F16 =>
                 // Non-long values could be zero-extended to bigger signed type and then converted to float.
                 val i64 = BFX(LongType, 0, from.bits, signExtension = false, value)
-                ValueConvert(I64, fpToAsm)(i64)
+                ValueConvert(I64, toAsm)(i64)
               case _ =>
                 val (adjFromAsm, adjValue) = if (fromAsm.isShortIntegral) {
                   (I32, BFX(IntType, 0, fromAsm.sizeInBits, signExtension = fromAsm.signed, value))
                 } else {
                   (fromAsm, value)
                 }
-                ValueConvert(adjFromAsm, fpToAsm)(adjValue)
+                ValueConvert(adjFromAsm, toAsm)(adjValue)
             }
-
-            if (toAsm == F16) ValueConvert(F32, F16)(res) else res
 
           case (from: FloatingPoint, to: Integral) =>
-            val (fpFromAsm, fpValue) = if (fromAsm == F16) {
-              (F32, ValueConvert(F16, F32)(value))
-            } else {
-              (fromAsm, value)
-            }
-
             if (shouldGenerateCheckedCast) {
-              CheckedValueConvert(fpFromAsm, toAsm)(fpValue)
+              CheckedValueConvert(fromAsm, toAsm)(value)
             } else {
               toAsm match {
-                case I8 | U8 | I16 | U16 =>
+                case I8 | U8 | I16 | U16 if fromAsm != F16 =>
                   // Floating-point casts saturate even with OverflowWrapping.
                   // Use the existing signed conversion (NaN -> 0), then clamp
                   // before narrowing so constant folding agrees with runtime.
                   val lo = if (to.signed) -(1L << (to.bits - 1)) else 0L
                   val hi = if (to.signed) (1L << (to.bits - 1)) - 1 else (1L << to.bits) - 1
-                  var v = ValueConvert(fpFromAsm, I32)(fpValue)
+                  var v = ValueConvert(fromAsm, I32)(value)
                   v = clampSide(v, IntType, lo, Condition.LT)
                   v = clampSide(v, IntType, hi, Condition.GT)
                   BFX(toTpe, 0, to.bits, signExtension = to.signed, v)
-                case _ => ValueConvert(fpFromAsm, toAsm)(fpValue)
+                case _ => ValueConvert(fromAsm, toAsm)(value)
               }
             }
 

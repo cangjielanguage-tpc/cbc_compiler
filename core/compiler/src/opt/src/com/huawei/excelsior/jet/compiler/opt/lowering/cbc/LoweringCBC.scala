@@ -8,9 +8,7 @@
 
 package com.huawei.excelsior.jet.compiler.opt.lowering.cbc
 
-import com.huawei.excelsior.common.CodeHelpers.{shouldNotCallThis, shouldNotReachHere}
-import com.huawei.excelsior.jet.assembler.AsmType
-import com.huawei.excelsior.jet.assembler.AsmType.*
+import com.huawei.excelsior.common.CodeHelpers.shouldNotCallThis
 import com.huawei.excelsior.jet.compiler.opt.ir.Resources.FrameSlot
 import com.huawei.excelsior.jet.compiler.opt.ir.Universe
 import com.huawei.excelsior.jet.compiler.opt.lowering.arch64.LoweringArch64
@@ -64,12 +62,7 @@ trait LoweringCBC extends LoweringArch64 with PreLoweringCBC { self: Universe wi
     case _: GetElementPtr => super.shouldBeLoweredCases(node)
     case _: ArrayFill => super.shouldBeLoweredCases(node)
     case _: SymbolAddress | _: InstanceDescriptorBy | _: ThisTypeInfo | _: ThisTypeInfoBy => super.shouldBeLoweredCases(node)
-    case ValueConvert(F16, U32 | U64, _) | ValueConvert(U32 | U64, F16, _) => shouldNotReachHere(s"$node") // TODO debug
-    case ValueConvert(F16, I32 | I64, _) | ValueConvert(I32 | I64, F16, _) => super.shouldBeLoweredCases(node)
-
     case _: NewStackAllocated => SPINAL
-
-    case ValueConvert(F16, F64, _) | ValueConvert(F64, F16, _) => FLOATING
 
     case pf: PutJavaFieldOperation if pf.field.isAJFlat => SPINAL
 
@@ -133,15 +126,6 @@ trait LoweringCBC extends LoweringArch64 with PreLoweringCBC { self: Universe wi
 
   override private[lowering] def lowerReleaseRawData(n: ReleaseRawData) = {
     RTSCall(RTSProc.CJ_ReleaseRawData)(n.array, n.pointer)
-  }
-
-  override private [lowering] def lowerValueConvert(cast: ValueConvert): Node = (cast.fromAsm, cast.toAsm) match {
-    case (F16, F64) =>
-      ValueConvert(F32, F64)(ValueConvert(F16, F32)(cast.arg))
-    case (F64, F16) =>
-      ValueConvert(F32, F16)(ValueConvert(F64, F32)(cast.arg))
-
-    case _ => super.lowerValueConvert(cast)
   }
 
   private def lowerIntegralRem(op: IDivRemOp): Node = {
