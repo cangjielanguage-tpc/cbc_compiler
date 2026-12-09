@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 from runner_lib import (
-    DYLIB_EXT, DYLIB_PATH_VAR, EXPORT_DYNAMIC_FLAG, PRELOAD_VAR, MissingArtifacts, TestIdentifier,
+    MACOS, DYLIB_EXT, DYLIB_PATH_VAR, EXPORT_DYNAMIC_FLAG, PRELOAD_VAR, MissingArtifacts, TestIdentifier,
     compare_output, run_cjc, run_in_toolchain,
 )
 from .cj import (CjTestSuite, _fail, _import_flags, build_aot_deps,
@@ -22,6 +22,8 @@ def _build_env(test_copy):
     env = os.environ.copy()
     env.pop("HOTFIX_GEN_THROW_STUBS", None)
     env.pop("CBCOPT", None)
+    if MACOS:
+        env["cjStackSize"] = "24mb"
     env[DYLIB_PATH_VAR] = os.pathsep.join(filter(None, [
         str(test_copy), os.environ.get(DYLIB_PATH_VAR, "")]))
     return env
@@ -181,7 +183,7 @@ class HotfixTestSuite(CjTestSuite):
         out_io = io.StringIO()
         err_io = io.StringIO()
         res = await run_in_toolchain(["bash", "-c", cmd], cwd=str(wdir), log=out_io, stderr_log=err_io,
-                                     timings=self.timings, tag="run")
+                                      env=_build_env(test_copy), timings=self.timings, tag="run")
         stdout_txt = out_io.getvalue()
         err_txt = err_io.getvalue()
 
