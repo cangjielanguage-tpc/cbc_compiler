@@ -2,16 +2,11 @@
 
 How machine code of an `AOT` method calls another method.
 
-A call has one of three targets, and each is reached differently:
-
-| target | how it is reached |
-| --- | --- |
-| a CBC method, interpreted | call site, slot, trampoline, handle, c2 entry |
-| another AOT method, machine code | call site, slot, trampoline, handle, wrapper, body |
-| a foreign function, native code in another library | plain call to a linker symbol |
-
-The first two are the subject of this document. A foreign call is described in
-[Foreign calls](#foreign-calls).
+A call has three possible targets: a CBC method, another AOT method, and a
+foreign function. The first two are Cangjie methods, and both are called through
+a slot, because the address of a Cangjie method is only known at run time. A
+foreign function is native code of another shared object, its address is known
+to the linker, and it is called directly.
 
 Only *direct* calls are covered. Virtual and interface calls need to pick a
 target at run time before they can call it, and they will get their own scheme
@@ -73,33 +68,32 @@ struct Slot {
 };
 ```
 
-`target` is the only field a call site touches. It starts as a trampoline and
-becomes the address of the body once the call site has healed, so the call site
-itself never changes. `fuh` is written by the runtime before any call to that
-slot can run.
+`target` is the only field a call site touches. It holds zero until the call
+site can be used, then the address of a trampoline stub, then the address of the
+body once the call site has healed, so the call site itself never changes.
+`fuh` and `target` are both written by the runtime before any call to that slot
+can run.
 
 The two fields sit together on purpose: the trampoline reads the handle and the
 address of `target` through one base register.
 
-## Load time
+## Registration
 
 The unit is registered from its `.init_array` entry. `cbc_init` calls
-`engine_register_aot_unit`, which fills every slot with the address of its
-trampoline stub:
+`engine_register_aot_unit`, which publishes the unit in the registry. Nothing
+else happens: `slot_table` is in `.bss`, so every slot starts at zero, and a
+registered unit that is never called leaves it that way.
 
-```
-slot_table[s].target = tramp_table + TRAMP_SIZE * s   for every s
-```
-
-`slot_table` is in `.bss`, so the unit starts with zeroes. `tramp_table` is in
-`.text` and holds one stub per slot. After this step a call site is callable.
+Slots are not filled for the whole unit at registration. They are filled per
+call site, lazily, when the AOT method that owns the call site is prepared for
+its first call. See [Preparation](#preparation).
 
 ## Stub
 
-`t[s]` puts its own index where the shared code expects it and jumps:
+`tramp_table[s]` puts its own index where the shared code expects it and jumps:
 
 ```
-t[s]:
+tramp_table[s]:
   mov  eax, s
   jmp  universal_trampoline
 ```
@@ -107,7 +101,7 @@ t[s]:
 On aarch64:
 
 ```
-t[s]:
+tramp_table[s]:
   mov  w9, #s
   b    universal_trampoline
 ```
@@ -164,7 +158,19 @@ address, so an interpreted caller reaches machine code with one jump.
 ## Preparation
 
 A method is prepared before it can run. Preparation fills what the method needs
-to be entered, and it also fills the handles of every call site of that method.
+to be entered, and for every call site of that method it fills the slot the call
+site uses:
+
+```
+slot_table[s].fuh    = handle of the callee
+slot_table[s].target = tramp_table + TRAMP_SIZE * s
+```
+
+This is the only place a slot is filled, and it runs right before the method
+becomes callable, which is why a compile time index is enough and the unit needs
+no loop over its slots. The only later write to a slot is `target`, done by the
+wrapper below.
+
 Two statements follow from this and hold for the whole scheme:
 
 - if a method can run, it is prepared;
@@ -214,7 +220,7 @@ sequenceDiagram
     participant B as AOT body
 
     C->>S: call, first time
-    S->>T: target holds t[s]
+    S->>T: target holds tramp_table[s]
     T->>H: read
     H->>W: codeAddr
     W->>S: target = body

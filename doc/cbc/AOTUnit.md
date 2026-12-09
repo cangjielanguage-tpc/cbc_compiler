@@ -44,15 +44,15 @@ Parts follow each other in this order, each aligned to 16 bytes.
 ```
     +------------------------------+
     |  def_table                   |
-    |    [0] = offs of body 0      | -----.
-    |    [1] = offs of body 1      | ----. |
-    +------------------------------+     | |
-    |  body 0                      | <---+ |
-    +------------------------------+       |
-    |  body 1                      | <-----+
+    |    [0] offs32 body 0         |
+    |    [1] offs32 body 1         |
+    +------------------------------+
+    |  body 0                      |
+    +------------------------------+
+    |  body 1                      |
     +------------------------------+
     |  tramp_table                 |
-    |    t[0]  t[1]  ...  t[n]     |
+    |    [0]  [1]  ...  [n]        |
     +------------------------------+
     |  universal_trampoline        |
     +------------------------------+
@@ -61,9 +61,10 @@ Parts follow each other in this order, each aligned to 16 bytes.
 ```
 
 `def_table` holds one 32 bit entry per AOT method, in the order the `.cbc`
-serialises methods. An entry is the offset of the body from the start of
-`def_table`, which is a difference inside one section and needs no relocation.
-The interpreter finds a body by method index through this table.
+serialises methods. Entry `i` is the offset of the body of method `i` from the
+start of `def_table`, so `[0]` points at `body 0` and `[1]` at `body 1`. That is
+an offset inside one section and needs no relocation. The interpreter finds a
+body by method index through this table.
 
 Bodies are appended verbatim, in the same order. A body is reached by its entry
 in `def_table`, and by its address once a call site has healed.
@@ -72,8 +73,8 @@ in `def_table`, and by its address once a call site has healed.
 10 on x86_64 and 8 on aarch64. Contents are in [C2Calls.md](C2Calls.md).
 
 `universal_trampoline` is a single local symbol that every stub jumps to. There
-is one per unit and it is not shared, because it names the `slot_table` of this
-unit.
+is one per unit and it is not shared, because it references the `slot_table` of
+this unit.
 
 `cbc_init` is described under the init array below.
 
@@ -124,10 +125,10 @@ struct CbcAotDescriptor {
 };
 ```
 
-Every `...Table` field is an **offset from the start of the descriptor**, not an
-address. Absolute addresses would force `DT_TEXTREL` in a position independent
-shared object, while a difference between two symbols is resolved by the linker
-and stays constant wherever the image is loaded.
+Every field of the descriptor holds an offset relative to the start of the
+descriptor, not an address. Absolute addresses would force `DT_TEXTREL` in a
+position independent shared object, while a relative offset is resolved by the
+linker and stays valid wherever the image is loaded.
 
 The offsets are emitted as `R_X86_64_PC32` on x86_64 and `R_AARCH64_PREL32` on
 aarch64. Both are signed, so a table may sit before or after the descriptor in
@@ -141,14 +142,10 @@ One entry, an absolute pointer to `cbc_init`. The loader walks the array and
 calls what the entry points at.
 
 `cbc_init` passes the descriptor and the registration node to
-`engine_register_aot_unit` and returns. Everything else is on that function:
-
-1. fills `slot_table[s].target` with `tramp_table + TRAMP_SIZE * s`, for every
-   `s` below `funcCount`;
-2. publishes the unit in the registry.
-
-The loop lives in one place in the runtime, so every unit gets the same
-initialization and no unit carries it as code.
+`engine_register_aot_unit` and returns. That function publishes the unit in the
+registry and does nothing else: bodies cannot run yet, and the slots are still
+zero. They are filled later, one call site at a time, when a method is prepared
+for its first call. See [C2Calls.md](C2Calls.md).
 
 ## Unit map
 
@@ -179,7 +176,6 @@ flowchart TB
 
     IA -->|"absolute pointer"| CI
     CI -->|"descriptor, link node"| REG["engine_register_aot_unit"]
-    REG -->|"fills every target"| ST
     REG -->|"publishes"| LN
     DS -->|"defTable"| DT
     DS -->|"slotTable"| ST
@@ -209,9 +205,22 @@ Each table has its own index space, and each index identifies one entity.
 
 A native index is minted the first time a reference is used, walking AOT methods
 in definition order and fixups in position order. It is independent of the
-`.cbc` reference pools: those keep their own numbering and are unchanged. The
-`.cbc` carries the mapping between the two as a list of `(cbc reference, native
-index)` pairs, one list per table, in the metadata of each AOT method.
+`.cbc` reference pools: those keep their own numbering and are unchanged.
+
+The tables hold every entry the bodies of the unit refer to, and nothing else.
+Each entry corresponds to an entity of the `.cbc`, which is what fills it:
+
+| table | CBC entity that fills the entry |
+| --- | --- |
+| `slot_table` | method reference, that is the method to call and its fuh |
+| `gv_table` | field reference of the global variable |
+| `type_table` | type term, either a pointer to the type info or the term itself |
+
+Every AOT method has a record in the `.cbc` that lists the slots its body needs
+and the CBC entities through which those slots have to be filled. That record is
+the `(cbc reference, native index)` list above, one list per table, in the
+metadata of the method, and it is what the runtime walks when it prepares the
+method.
 
 ## Symbols
 
@@ -234,15 +243,14 @@ the register function.
 
 ## Relocations
 
-The descriptor names six things: the fingerprint and five tables. Each name is a
-difference between two symbols of the same object, so the linker resolves all of
-them and the load time cost of the unit is one entry in `.init_array`, which the
-loader adjusts because it holds an absolute address of code.
+The descriptor holds offsets relative to its own start, and `def_table` holds
+offsets relative to its own start, so the linker resolves them and nothing is
+adjusted at load time. Slot references inside `.text` are offsets relative to
+`slot_table` and are resolved the same way.
 
-Slot references inside `.text` are differences between the call site and
-`slot_table` too, resolved by the linker as well. Nothing in the object needs a
-dynamic relocation, and nothing is written by the loader except that one array
-entry.
+The only absolute address in the object is the `.init_array` entry, which the
+loader adjusts because it points at code. That is the whole load time cost of
+the unit.
 
 ## Function ABI
 
@@ -269,6 +277,6 @@ The dependency on `libcbcengine.so` is recorded in `DT_NEEDED` and the
 interpreter is found through the normal search path. The object carries no
 rpath.
 
-Loading that shared object runs `cbc_init`, which registers the unit and fills
-its slots. From then on an interpreted caller reaches an AOT method through
-`c2call`, and a call between AOT methods reaches it through `slot_table`.
+Loading that shared object runs `cbc_init`, which registers the unit. From then
+on an interpreted caller reaches an AOT method through `c2call`, and a call
+between AOT methods reaches it through `slot_table`.
