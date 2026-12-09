@@ -85,6 +85,7 @@ object CbcFileEncoderAdapter {
     }
 
     builder.setBytecodeVersion(Assembler.BYTECODE_VERSION)
+    builder.setFingerprint(output.name.stripSuffix(".cbc"))
 
     val (cbcDeps, aotDeps) = allClasses.filter(_.isCangjiePackage).partition(_.isCHIRDef)
     builder.addCbcDeps(cbcDeps.map(_.getName).mkString(":"))

@@ -489,8 +489,7 @@ object CangjieMain {
   private def writeObjectFile(aotTable: AotCodeTable): Unit = {
     val cbcPath = getOutputCbcPath
     val name = cbcPath.name.stripSuffix(".cbc")
-    val objectFile = CbcFileObjectWriter.write(
-      aotTable, foreignSymbols.toIndexedSeq, name, Environment.TARGET_CPU_ARCH)
+    val objectFile = CbcFileObjectWriter.write(aotTable, foreignSymbols.toIndexedSeq, Environment.TARGET_CPU_ARCH)
     Using.resource(DataOutput.fromFile(Path(name + ".o").toString)) { out =>
       Elf64Writer.writeTo(objectFile, out)
     }

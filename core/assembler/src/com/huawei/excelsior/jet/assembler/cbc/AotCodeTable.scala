@@ -29,8 +29,11 @@ import scala.collection.mutable
   */
 object AotCodeTable {
 
-  /** A unit that has no machine-code methods, so nothing to number. */
-  val empty: AotCodeTable = new AotCodeTable(new TableSymbol("func_table"), IndexedSeq.empty, 0)
+  /** A unit that has no machine-code methods, so nothing to number. It is the
+    * table of a `.cbc`-only unit, which is never written as an object, so its
+    * name is never used.
+    */
+  val empty: AotCodeTable = new AotCodeTable("", new TableSymbol("func_table"), IndexedSeq.empty, 0)
 
   /** A reference and the table index it was given on first use. */
   final case class Entry(reference: MethodReference, index: Int)
@@ -54,7 +57,7 @@ object AotCodeTable {
       MethodTable(defIndex, method, entries.distinct.toIndexedSeq)
     }
 
-    new AotCodeTable(funcTable, methods, funcs.size)
+    new AotCodeTable(file.fingerprint.getOrElse(""), funcTable, methods, funcs.size)
   }
 
   /** Every machine-code method of the unit, in definition order.
@@ -80,8 +83,14 @@ object AotCodeTable {
   *
   * `funcCount` is also the size of `fuh_table`, which runs parallel to
   * `func_table` entry by entry.
+  *
+  * `fingerprint` is the name the unit declares for itself in the `.cbc`
+  * header. The object repeats it in the descriptor, so it is taken from the
+  * `.cbc` rather than passed in separately: the two files have to agree on it,
+  * and this way they cannot disagree.
   */
-final class AotCodeTable private (val funcTable: Symbol,
+final class AotCodeTable private (val fingerprint: String,
+                                  val funcTable: Symbol,
                                   val methods: IndexedSeq[AotCodeTable.MethodTable],
                                   val funcCount: Int) {
 

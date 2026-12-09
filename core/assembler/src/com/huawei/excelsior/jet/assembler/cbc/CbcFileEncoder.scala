@@ -211,6 +211,7 @@ class CbcFileEncoder(file: CbcFile, aotTable: AotCodeTable) { self =>
     val indexSectionOffs = layout.offset() // index_section_off[0]
 
     layout.w32(file.mainTypeName.map(strings.add).getOrElse(-1)) // main type
+    layout.w32(file.fingerprint.map(strings.add).getOrElse(-1))  // this unit's fingerprint
     layout.w32(file.cbcDeps.map(strings.add).getOrElse(-1))      // cbc package dependencies
     layout.w32(file.aotDeps.map(strings.add).getOrElse(-1))      // aot lib dependencies
     layout.w32(file.foreignLibs.map(strings.add).getOrElse(-1))  // foreign libs

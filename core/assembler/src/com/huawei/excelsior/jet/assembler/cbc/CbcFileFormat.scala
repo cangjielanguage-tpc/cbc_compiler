@@ -252,6 +252,7 @@ object CbcFileFormat {
 
   case class CbcFile(bytecodeVersion: Int,
                      mainTypeName: Option[String],
+                     fingerprint: Option[String],
                      cbcDeps: Option[String],
                      aotDeps: Option[String],
                      foreignLibs: Option[String],
@@ -357,6 +358,7 @@ object CbcFileFormat {
     def newExtensionBuilder(): Extension.Builder
     def setBytecodeVersion(version: Int): Unit
     def setMainTypeName(name: String): Unit
+    def setFingerprint(fingerprint: String): Unit
     def addCbcDeps(libs: String): Unit
     def addAotDeps(libs: String): Unit
     def addForeignLibs(libs: String): Unit
@@ -441,12 +443,14 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
 
   private var bytecodeVersion: Int = 0
   private var mainTypeName: String = _
+  private var fingerprint: String = _
   private var cbcDeps: String = _
   private var aotDeps: String = _
   private var foreignLibs: String = _
 
   override def setBytecodeVersion(version: Int): Unit = this.bytecodeVersion = version
   override def setMainTypeName(name: String): Unit = this.mainTypeName = name
+  override def setFingerprint(fingerprint: String): Unit = this.fingerprint = fingerprint
 
   override def addCbcDeps(deps: String): Unit = {
     if (cbcDeps == null) {
@@ -487,6 +491,7 @@ private class CbcFileFormatBuilder extends CbcFileFormat.Builder {
   override def build(): CbcFile = CbcFile(
     bytecodeVersion = bytecodeVersion,
     mainTypeName = Option(mainTypeName),
+    fingerprint = Option(fingerprint),
     cbcDeps = Option(cbcDeps),
     aotDeps = Option(aotDeps),
     foreignLibs = Option(foreignLibs),

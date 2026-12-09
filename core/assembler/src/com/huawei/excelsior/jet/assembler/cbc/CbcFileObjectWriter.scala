@@ -24,7 +24,8 @@ import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSecti
   * the writer is a sibling of [[CbcFileEncoder]] rather than part of it -- see
   * `docs/design/aot-codegen.md`.
   *
-  * The unit's package name is a parameter, because `CbcFile` carries none.
+  * The unit is identified by the fingerprint it declares in the `.cbc`
+  * header, which the runtime matches the loaded file by.
   *
   * Prototype 0 writes the tables at their real size, filled as far as
   * [[AotCodeTable]] knows them: direct calls are numbered, the remaining tables
@@ -51,6 +52,16 @@ object CbcFileObjectWriter {
     val Size = 40
   }
 
+  /** Field offsets and size of the node the runtime links the unit into its
+    * registry through. It lives in the unit's `.bss`, so the runtime needs no
+    * storage of its own and no allocation at load time.
+    */
+  private object Link {
+    val Descriptor = 0
+    val Next = 8
+    val Size = 16
+  }
+
   private val CodeAlignment = 16
   private val AddrSize = 8
 
@@ -59,18 +70,15 @@ object CbcFileObjectWriter {
     */
   private val Registrar = "engine_register_aot_unit"
 
-  /** Names of the init stub and of the descriptor it hands over. */
+  /** Names of the init stub and of what it hands over. */
   private val InitStub = "cbc_init"
   private val DescriptorSymbol = "cbc_desc"
+  private val LinkSymbol = "cbc_link"
 
-  def write(table: AotCodeTable,
-            foreignSymbols: IndexedSeq[ForeignSymbol],
-            packageName: String,
-            arch: Arch): ObjectFile =
-    new UnitWriter(packageName, arch, table, foreignSymbols).write()
+  def write(table: AotCodeTable, foreignSymbols: IndexedSeq[ForeignSymbol], arch: Arch): ObjectFile =
+    new UnitWriter(arch, table, foreignSymbols).write()
 
-  private final class UnitWriter(packageName: String,
-                                 arch: Arch,
+  private final class UnitWriter(arch: Arch,
                                  table: AotCodeTable,
                                  foreignSymbols: IndexedSeq[ForeignSymbol]) {
 
@@ -91,6 +99,7 @@ object CbcFileObjectWriter {
     private val initStubRef = new NamedSymbol(InitStub)
     private val registrarRef = new NamedSymbol(Registrar)
     private val descriptorRef = new NamedSymbol(DescriptorSymbol)
+    private val linkRef = new NamedSymbol(LinkSymbol)
 
     private var defTableSymbol: Symbol = _
     private var initStubSymbol: Symbol = _
@@ -145,6 +154,7 @@ object CbcFileObjectWriter {
       val initLabel = asm.newBoundLabel
       asm.prologue()
       asm.leaArg(descriptorRef, 0)
+      asm.leaArg(linkRef, 1)
       asm.call(registrarRef)
       asm.ret()
       asm.freeze()
@@ -168,17 +178,23 @@ object CbcFileObjectWriter {
       text
     }
 
-    /** `.bss`: the four tables the interpreter fills.
+    /** `.bss`: the four tables the interpreter fills, and the registry node.
       *
       * Zero at load, hence `.bss`. `func_table` and `fuh_table` share
       * `func_count`, so the two always stay index-compatible.
+      *
+      * `func_table` comes first because [[AotSlot]] bakes the slot offset
+      * relative to the symbol, and the adapter subtracts the symbol's own
+      * offset from it. That subtraction is only correct while the symbol sits
+      * at offset zero.
       */
     private def writeBss(): BssSection = {
       val sizes = Seq(
         "func_table" -> funcCount * AddrSize,
         "fuh_table" -> funcCount * AddrSize, // parallel to func_table
         "gv_table" -> gvCount * AddrSize,
-        "type_table" -> typeCount * AddrSize
+        "type_table" -> typeCount * AddrSize,
+        LinkSymbol -> Link.Size
       )
 
       val segment = new Segment
@@ -194,6 +210,7 @@ object CbcFileObjectWriter {
         offset += size
       }
       adapter.bind(table.funcTable, tableSymbols("func_table"))
+      adapter.bind(linkRef, tableSymbols(LinkSymbol))
       bss
     }
 
@@ -206,7 +223,7 @@ object CbcFileObjectWriter {
       val info = new Segment
       info.alignStart(4)
       info.putZeroes(Descriptor.Size)
-      info.putBytes((packageName + "\u0000").getBytes("UTF-8"))
+      info.putBytes((table.fingerprint + "\u0000").getBytes("UTF-8"))
       info.setW32(Descriptor.Name, Descriptor.Size)
       info.setW32(Descriptor.DefCount, defCount)
       info.setW32(Descriptor.FuncCount, funcCount)

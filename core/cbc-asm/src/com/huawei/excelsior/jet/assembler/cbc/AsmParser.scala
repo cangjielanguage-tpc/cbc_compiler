@@ -57,6 +57,7 @@ object AsmParser {
 
     val builder = CbcFileFormat.newBuilder()
     builder.setBytecodeVersion(Assembler.BYTECODE_VERSION)
+    builder.setFingerprint(fingerprint(inputPath))
 
     stdout.println(s"Assembling $inputPath")
     val lines = Files.readAllLines(inputPath)
@@ -79,7 +80,7 @@ object AsmParser {
     // one orchestrator: the object is an addition to the `.cbc`, not a
     // replacement, and folding them together is a later cleanup.
     if (hasAotMethods(cbcFile)) {
-      val objectFile = CbcFileObjectWriter.write(aotTable, parser.foreignSymbols, packageName(inputPath), TARGET_CPU_ARCH)
+      val objectFile = CbcFileObjectWriter.write(aotTable, parser.foreignSymbols, TARGET_CPU_ARCH)
       Using.resource(DataOutput.fromFile(constructObjectPath(inputPath.toString))) { out =>
         Elf64Writer.writeTo(objectFile, out)
       }
@@ -93,12 +94,13 @@ object AsmParser {
     fromTypes || fromExtensions
   }
 
-  /** The package name the object records in its descriptor.
+  /** The fingerprint of the unit, recorded both in the `.cbc` header and in the
+    * object's descriptor.
     *
     * It is the input file's base name, which is what the harness names the
     * library after.
     */
-  private def packageName(path: java.nio.file.Path): String = {
+  private def fingerprint(path: java.nio.file.Path): String = {
     val name = path.getFileName.toString
     if (name.endsWith(".asm")) name.stripSuffix(".asm") else name
   }
