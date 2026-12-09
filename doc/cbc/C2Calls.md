@@ -117,8 +117,7 @@ One per unit, a local symbol in the unit's own `.text`. It is not shared with
 ```
 universal_trampoline:            // eax = s
   lea  r11, [rip + slot_table]
-  shl  rax, 4                    // 16 bytes per slot
-  add  r11, rax                  // r11 = &slot_table[s]
+  lea  r11, [r11 + rax * 16]     // r11 = &slot_table[s]
   mov  rax, [r11]                // rax = slot_table[s].fuh
   jmp  [rax + FUNCTION_HANDLE_CODE_ADDR_OFFSET]
 ```
