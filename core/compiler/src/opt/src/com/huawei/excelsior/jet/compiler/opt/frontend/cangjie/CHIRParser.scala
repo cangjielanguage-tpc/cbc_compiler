@@ -1037,7 +1037,8 @@ trait CHIRParser
                   val addr = GetFieldSeqRef(maybeDerivedPtrBase(mem), mem, fields*)
                   copy(lastField.fieldType, addr, arg)
                 } else {
-                  StoreFieldSeq(maybeDerivedPtrBase(mem), mem, arg, fields*)
+                  val ValueSig(valueSig) = e.value
+                  StoreFieldSeq(maybeDerivedPtrBase(mem), mem, unwrapAtomicPayload(valueSig, lastField.fieldType, arg), fields*)
                 }
               case Some(sf) =>
                 if (!lastField.fieldType.isVariableSizeType && needsCopy(lastField.fieldType)) {
@@ -1808,7 +1809,7 @@ trait CHIRParser
               case Seq(obj, _) => state(obj)
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Load(field)(obj)
+            state(e) = wrapAtomicToGenericCarrier(declaredAtomicValueType(e), AtomicOps.Load(field)(obj))
 
           case CHIR.Intrinsic.Kind.AtomicStore =>
             val args = e.args
@@ -1817,7 +1818,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            AtomicOps.Store(field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, value))
+            AtomicOps.Store(field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, unwrapAtomicPayload(declaredAtomicValueType(e), field.fieldType, value)))
 
           case CHIR.Intrinsic.Kind.AtomicCAS =>
             val args = e.args
@@ -1835,7 +1836,8 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.swap(field)(obj, value)
+            val valueType = declaredAtomicValueType(e)
+            state(e) = wrapAtomicToGenericCarrier(valueType, AtomicOps.Simple.swap(field)(obj, unwrapAtomicPayload(valueType, field.fieldType, value)))
 
           case CHIR.Intrinsic.Kind.AtomicFetchAdd =>
             val args = e.args
@@ -2487,8 +2489,8 @@ trait CHIRParser
                 }
               } else {
                 mem match {
-                  case GetFieldSeqRef(fields, _, base) =>
-                    StoreFieldSeq(maybeDerivedPtrBase(mem), base, value, fields*)
+                  case mem @ GetFieldSeqRef(fields, _, base) =>
+                    StoreFieldSeq(maybeDerivedPtrBase(mem), base, unwrapAtomicPayload(sig, mem.resType, value), fields*)
                   case GetStaticFieldSeqRef(fields) =>
                     StoreStaticFieldSeq(DerivedPtr.Global(), value, fields*)
                   case mem =>
@@ -3139,6 +3141,29 @@ trait CHIRParser
         CangjieFieldReference(baseIdx + f.getFieldIndex, f, host, f.getType.instantiate(genericParams(host), Seq.empty))
       }
     }
+
+    private def declaredAtomicValueType(e: CHIR.Intrinsic): SignatureType = {
+      val Seq(_, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
+      valueType
+    }
+
+    /** See `CHIRBuilder.retypeAtomicOptionPayloadField`.
+      * A record destination keeps the carrier representation, no unwrap. */
+    private def unwrapAtomicPayload(valueType: SignatureType, fieldType: SignatureType, value: Node): Node =
+      if (fieldType.isRecord) value
+      else valueType match {
+        case valueType: SignatureType.OptionLikeEnum if valueType.someType.isTypeVariable =>
+          OptionPayloadGeneric(valueType)(loadTypeInfo(valueType.someType), loadTypeInfo(valueType), value)
+        case _ => value
+      }
+
+    /** See `CHIRBuilder.retypeAtomicOptionPayloadField` */
+    private def wrapAtomicToGenericCarrier(valueType: SignatureType, value: Node): Node =
+      valueType match {
+        case valueType: SignatureType.OptionLikeEnum if valueType.someType.isTypeVariable =>
+          NewSomeOptionGeneric(valueType)(loadTypeInfo(valueType.someType), loadTypeInfo(valueType), value)
+        case _ => value
+      }
 
     private def nullCheck(n: Node): Unit = {
       if (n.tpe.isTraceableRefType) {
