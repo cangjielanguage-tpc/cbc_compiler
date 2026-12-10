@@ -134,6 +134,40 @@ object CHIRBuilder {
       }
     }
 
+    /** AtomicOptionReference has following definition:
+      *
+      * {{{
+      *   public class AtomicOptionReference<T> where T <: Object {
+      *     private var value: Option<T> = None
+      *     ...
+      *   }
+      * }}}
+      *
+      * The value of this atomic reference is guaranteed to be null or traceable reference,
+      * which is also required for correct implementation of atomic operations defined in it.
+      *
+      * So we have to explicitly erase Option<T> to Option<Object> for it single field here.
+      */
+    def fillAtomicOptionReferenceFields(symType: SymClassType, d: CHIR.CustomTypeDef): Unit = {
+      assert(d.staticVars.isEmpty)
+
+      val Seq(v) = d.instanceVars
+
+      (resolver.typeSig(v.tpe): @unchecked) match {
+        case sig: SignatureType.OptionLikeEnum if sig.someType.isTypeVariable =>
+          val objSig = ReferenceType.cangjieStdCoreObjectSig
+          val erasedSig = SignatureType.OptionLikeEnum(sig.name, Seq(objSig), objSig)
+
+          val name = v.name
+          val modifiers = resolver.symModifiers(v)
+          val linkageName = resolver.linkageName(v)
+          val sym = builder.addField(symType, name, erasedSig, linkageName, modifiers.value)
+          if (symType.isCHIRDef) {
+            builder.markAsCHIRDef(sym, NO_LLVM_INDEX, overwrite = false)
+          }
+      }
+    }
+
     def referenceType[T <: ReferenceType](companion: CompiledType.Companion[T])(it: CHIR.ClassType): T =
       companion(resolver.typeSig(it))
 
@@ -171,7 +205,11 @@ object CHIRBuilder {
               }
             }
           }
-          fillFields(symType, d)
+          if (resolver.typeSig(d.tpe) == ReferenceType.cangjieStdSyncAtomicOptionReferenceSig) {
+            fillAtomicOptionReferenceFields(symType, d)
+          } else {
+            fillFields(symType, d)
+          }
 
         case d: CHIR.EnumDef =>
           val imported = resolver.isImported(d)
