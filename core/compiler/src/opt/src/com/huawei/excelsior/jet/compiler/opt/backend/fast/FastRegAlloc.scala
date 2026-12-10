@@ -356,14 +356,7 @@ trait FastRegAlloc { self: Universe with BackEnd =>
           assert(!wrapper.target.hasValueUses) // E.g. [[CheckCast]] // TODO: may be useless with standard lowering
           wrapper.selection = InvalidResource
         } else {
-          // A singleton fixes the resource, so subtracting allocated could remove its only valid choice.
-          // For example, a result tied to an argument can share a register with a trap-exit clobber.
-          // Both entries share one reservation: allocate() spoils the old value before installing the result.
-          wrapper.selection = if (wrapper.candidates.isSingleton) {
-            wrapper.candidates.head
-          } else {
-            selectBestFrom(wrapper.candidates &~ allocated)
-          }
+          wrapper.selection = selectBestFrom(wrapper.candidates &~ allocated)
           allocated += wrapper.selection
           untouchable += wrapper.selection
         }

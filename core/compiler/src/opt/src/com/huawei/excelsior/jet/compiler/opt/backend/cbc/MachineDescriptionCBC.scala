@@ -226,13 +226,6 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
   }) | extraVolatileRegistersOnAnyExit(node, file)
 
-  override protected def extraVolatileRegistersOnTrapExit(node: Node, file: RegFile): ResourceSet = node match {
-    // Exception delivery can run runtime code and unwind frames before entering the handler.
-    case n: CanThrow if n.canThrow =>
-      volatileSet(file)
-    case _ => super.extraVolatileRegistersOnTrapExit(node, file)
-  }
-
   /** Spoil volatile registers on all nodes except trusted ones,
     * that are free from use of temporals in Lowering JIT
     */
@@ -321,6 +314,8 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       tailRegSet // fixed register for call ref type info passing
 
     case _: (New | BitcodeDeferred.New | NewArray | NewArrayGeneric | BitcodeDeferred.NewArray | Evacuate | UniversalGeneric.CopyResultVST | SpawnClosure | NewGeneric) => ir1Set
+
+    case n: CanThrow if n.canThrow => ir1Set
 
     case _ => super.resultResourcesSetImpl(node)
   }
