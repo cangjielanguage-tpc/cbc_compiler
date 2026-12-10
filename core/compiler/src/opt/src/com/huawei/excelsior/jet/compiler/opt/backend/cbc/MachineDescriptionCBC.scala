@@ -223,7 +223,11 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       }
 
     // DivisorCheck has no result. Reserve IR1 for the exception kind.
-    case _: DivisorCheck if file == IREG => ir1Set
+    case _: DivisorCheck =>
+      file match {
+        case IREG => ir1Set
+        case FREG => emptySet
+      }
 
     case _ => super.volatileRegistersOnAnyExit(node, file)
 
