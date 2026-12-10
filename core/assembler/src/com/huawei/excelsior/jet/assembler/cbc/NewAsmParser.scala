@@ -775,6 +775,7 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
 
   private class CodeParser(builder: MethodCode.Builder) extends Parser {
     private val segment = new Segment()
+    private val exceptionTable = new ExceptionTable.Builder
     private val analyzer = new LivenessAnalyzer
     private val gen = {
       val gen = new CodeGenerator()
@@ -826,9 +827,21 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
         case Kw(KeywordKind.Dead) =>
           slots(stream).foreach(analyzer.dead)
           Continue
+        case Kw(KeywordKind.ExceptionRegion) =>
+          val args = Arguments(stream, labels)
+          val start = args.label
+          val end = args.label
+          val handler = args.label
+          if (start == end || start == handler || end == handler) {
+            errors += stream.newError("Exception region requires three distinct labels", tok)
+          } else {
+            exceptionTable.addRegionRef(start, end, handler)
+          }
+          Continue
         case Kw(KeywordKind.End) =>
           builder.setSegment(segment)
           builder.setLiveness(gen.collectLiveness)
+          builder.setExceptionTable(exceptionTable.build)
           End
         case t: Eol =>
           Continue // empty line

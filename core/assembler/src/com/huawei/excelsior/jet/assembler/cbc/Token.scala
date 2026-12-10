@@ -102,6 +102,7 @@ object Token {
     case SavedFregs extends KeywordKind("@saved_fregs")
     case TypedSlots extends KeywordKind("@typed_slots")
     case Code extends KeywordKind("@code")
+    case ExceptionRegion extends KeywordKind("@exception")
     case Ref extends KeywordKind("@ref")
     case Rec extends KeywordKind("@rec")
     case AotRef extends KeywordKind("@aref")
