@@ -11,8 +11,10 @@ package com.huawei.excelsior.jet.assembler.cbc
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.Symbol
 import com.huawei.excelsior.jet.assembler.arm64.Assembler
+import com.huawei.excelsior.jet.assembler.arm64.Arg.M
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X
-import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP1, LR}
+import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP1, LR, SP, X29}
+import com.huawei.excelsior.jet.assembler.arm64.MemAddrMode.{POST_IDX, PRE_IDX}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 
@@ -34,13 +36,16 @@ private final class Arm64MachineEmitter extends MachineEmitter {
 
   override def call(symbol: Symbol): Unit = gen.bl(symbol)
 
-  /** The link register already holds the return address, so the method needs
-    * no frame of its own: the stack pointer stays 0 mod 16 throughout, which is
-    * what a call instruction expects.
+  /** The stub calls the registrar, and `bl` overwrites the link register, so
+    * the return address has to be spilled. The pair of 64-bit registers keeps
+    * the stack pointer 0 mod 16, which is what a call instruction expects.
     */
-  override def prologue(): Unit = ()
+  override def prologue(): Unit = gen.stp(X29, LR, M(PRE_IDX, SP, -16))
 
-  override def ret(): Unit = gen.ret(LR)
+  override def ret(): Unit = {
+    gen.ldp(X29, LR, M(POST_IDX, SP, 16))
+    gen.ret(LR)
+  }
 
   /** `movz`/`movn`/`orr` cover the common immediates in one instruction; any
     * other 64-bit value is built from its 16-bit chunks, `movz` setting the

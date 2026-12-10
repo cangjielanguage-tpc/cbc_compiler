@@ -132,8 +132,8 @@ universal_trampoline:            // x9 = s
   adrp x11, slot_table
   add  x11, x11, :lo12:slot_table
   add  x11, x11, x9, lsl #4      // x11 = &slot_table[s]
-  ldr  x10, [x11]                // x10 = slot_table[s].fuh
-  ldr  x10, [x10, #FUNCTION_HANDLE_CODE_ADDR_OFFSET]
+  ldr  x9, [x11]                 // x9 = slot_table[s].fuh
+  ldr  x10, [x9, #FUNCTION_HANDLE_CODE_ADDR_OFFSET]
   br   x10
 ```
 
@@ -141,8 +141,9 @@ It reads the handle and jumps. The handle is always there: a method runs only
 after it is prepared, and preparation fills the handles of the call sites of
 that method. See [Preparation](#preparation).
 
-`r11` still holds `&slot_table[s]` at the jump. [Self healing](#self-healing)
-uses it; the C2 call adapter and the body ignore it.
+`r11` still holds `&slot_table[s]` and `rax` the handle at the jump, which is
+what [Self healing](#self-healing) patches through; the C2 call adapter and the
+body ignore both. On aarch64 the same two registers are `x11` and `x9`.
 
 ## Function handle
 
@@ -267,7 +268,7 @@ universal trampoline and the handle are all skipped.
 The wrapper lives in `libcbcengine` and is shared by every unit. It touches
 `r10` and `r11` only, and both are volatile and carry no arguments, so the
 arguments reach the body untouched. On aarch64 the same code uses `x9` for the
-handle, `x16` for the slot and `x10` for the body.
+handle, `x11` for the slot and `x10` for the body.
 
 ## Call sequence
 

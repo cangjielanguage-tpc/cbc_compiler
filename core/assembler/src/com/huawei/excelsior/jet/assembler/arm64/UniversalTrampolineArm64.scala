@@ -29,10 +29,11 @@ import com.huawei.excelsior.jet.assembler.fixups.RelocationKind.{ARM64_ADD_IMM_L
   * immediate caps at 32760 and a table of more than 2047 slots would overflow
   * it; `9` is zero extended, so the shift is exact.
   *
-  * The handle is then read from the slot and branched through: the code address
-  * is the one field of the handle a call site may reach, and it is what the
-  * self-healing wrapper and the prepared body are behind. `x11` still holds
-  * `&slot_table[index]` at the branch, which the wrapper writes back through.
+  * The handle is then read from the slot into `x9` and branched through the
+  * code address, the one field of the handle a call site may reach, which is
+  * what the self-healing wrapper and the prepared body are behind. `x11` still
+  * holds `&slot_table[index]` at the branch, which the wrapper writes back
+  * through.
   */
 private[arm64] final class UniversalTrampolineArm64(slotTable: Symbol) extends FixedSizeFixup(24) {
   override def resolve(converter: Relocation.Converter): Unit = {
@@ -45,12 +46,12 @@ private[arm64] final class UniversalTrampolineArm64(slotTable: Symbol) extends F
     // add x11, x11, x9, lsl #4
     segment.setW32(position + 8, Bits.addSub(ADD, X11, X11, Arg.R(X9, LSL, 4)))
 
-    // ldr x10, [x11] -- the function handle of the slot.
-    segment.setW32(position + 12, Bits.loadStoreReg(LD, W64, X10, Arg.M(X11, 0)))
+    // ldr x9, [x11] -- the function handle of the slot.
+    segment.setW32(position + 12, Bits.loadStoreReg(LD, W64, X9, Arg.M(X11, 0)))
 
-    // ldr x10, [x10, #24] -- its code address.
+    // ldr x10, [x9, #24] -- its code address.
     segment.setW32(position + 16,
-      Bits.loadStoreReg(LD, W64, X10, Arg.M(X10, UniversalTrampolineArm64.CodeAddrOffset)))
+      Bits.loadStoreReg(LD, W64, X10, Arg.M(X9, UniversalTrampolineArm64.CodeAddrOffset)))
 
     segment.setW32(position + 20, Bits.br(X10))
   }
