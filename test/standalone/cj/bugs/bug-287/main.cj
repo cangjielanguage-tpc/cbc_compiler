@@ -20,6 +20,12 @@ func subtractOrReadOperand(left: Int64, right: Int64): Int64 {
     }
 }
 
+func testCheckedSubBoundResult(): Bool {
+    let difference = subtractOrReadOperand(7, 2)
+    let kept = subtractOrReadOperand(Int64.Min, 1)
+    return difference == 5 && kept == Int64.Min
+}
+
 @OverflowThrowing
 func subtractOrReadFloat(left: Int64, right: Int64, kept: Float64): Float64 {
     try {
@@ -56,6 +62,25 @@ func readAfterCast(value: Int64, expected: Int64): Int64 {
     } catch (e: OverflowException) {
         return marker.value
     }
+}
+
+@OverflowSaturating
+func divideOrKeep(kept: Int64, divisor: Int64): Int64 {
+    try {
+        return 84 / divisor
+    } catch (_: ArithmeticException) {
+        return kept
+    }
+}
+
+func testDivisorCheckPreservesOperand(): Bool {
+    let quotient = divideOrKeep(123, 2)
+    let kept = divideOrKeep(123, 0)
+    if (quotient != 42 || kept != 123) {
+        println("Wrong divisor check results: expected 42 and 123, got ${quotient} and ${kept}")
+        return false
+    }
+    return true
 }
 
 @OverflowSaturating
@@ -211,10 +236,12 @@ main(): Int64 {
     started.waitUntilZero()
     try {
         testImplicitThrowPreservesRegs()
+        println(testCheckedSubBoundResult())
         println(testOverflow())
         println(testCheckedCast())
         println(testCheckedCastGCMap())
         println(testDivision())
+        println(testDivisorCheckPreservesOperand())
         println(testNegation())
         println(testDivisionGCMap())
         println(testNegationGCMap())
