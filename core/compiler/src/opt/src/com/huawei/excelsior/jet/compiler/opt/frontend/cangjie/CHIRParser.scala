@@ -1808,7 +1808,7 @@ trait CHIRParser
               case Seq(obj, _) => state(obj)
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Load(obj.tpe, field)(obj)
+            state(e) = AtomicOps.Load(field)(obj)
 
           case CHIR.Intrinsic.Kind.AtomicStore =>
             val args = e.args
@@ -1817,7 +1817,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            AtomicOps.Store(obj.tpe, field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, value))
+            AtomicOps.Store(field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, value))
 
           case CHIR.Intrinsic.Kind.AtomicCAS =>
             val args = e.args
@@ -1826,7 +1826,7 @@ trait CHIRParser
               case Seq(obj, compareVal, swapVal, _, _) => (state(obj), state(compareVal), state(swapVal))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.CAS(obj.tpe, field)(obj, compareVal, swapVal)
+            state(e) = AtomicOps.CAS(field)(obj, compareVal, swapVal)
 
           case CHIR.Intrinsic.Kind.AtomicSwap =>
             val args = e.args
@@ -1835,7 +1835,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.swap(obj.tpe, field)(obj, value)
+            state(e) = AtomicOps.Simple.swap(field)(obj, value)
 
           case CHIR.Intrinsic.Kind.AtomicFetchAdd =>
             val args = e.args
@@ -1844,7 +1844,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchAdd(obj.tpe, field)(obj, value)
+            state(e) = AtomicOps.Simple.fetchAdd(field)(obj, value)
 
           case CHIR.Intrinsic.Kind.AtomicFetchSub =>
             val args = e.args
@@ -1853,7 +1853,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchSub(obj.tpe, field)(obj, value)
+            state(e) = AtomicOps.Simple.fetchSub(field)(obj, value)
 
           case CHIR.Intrinsic.Kind.AtomicFetchAnd =>
             val args = e.args
@@ -1862,7 +1862,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchAnd(obj.tpe, field)(obj, value)
+            state(e) = AtomicOps.Simple.fetchAnd(field)(obj, value)
 
           case CHIR.Intrinsic.Kind.AtomicFetchOr =>
             val args = e.args
@@ -1871,7 +1871,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchOr(obj.tpe, field)(obj, value)
+            state(e) = AtomicOps.Simple.fetchOr(field)(obj, value)
 
           case CHIR.Intrinsic.Kind.AtomicFetchXor =>
             val args = e.args
@@ -1880,7 +1880,7 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchXor(obj.tpe, field)(obj, value)
+            state(e) = AtomicOps.Simple.fetchXor(field)(obj, value)
 
           case CHIR.Intrinsic.Kind.Sqrt =>
             e.args.map(state.apply) match {

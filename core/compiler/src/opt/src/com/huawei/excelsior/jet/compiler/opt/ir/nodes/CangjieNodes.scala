@@ -860,14 +860,14 @@ trait CangjieNodes { self: Universe =>
     }
 
     object Load {
-      case class Proto private[Load](obj: Type, field: CangjieFieldReference)
-        extends FixedArgs[Load](ControlType, MemoryType, obj)(irType(field)) with ControlMemoryValueTagged[Load] {
+      case class Proto private[Load](field: CangjieFieldReference)
+        extends FixedArgs[Load](ControlType, MemoryType, TRefType)(irType(field)) with ControlMemoryValueTagged[Load] {
 
         def newInstance() = new Load(this)
       }
 
-      def proto(obj: Type, field: CangjieFieldReference) = Prototype.intern(Proto(obj, field))
-      def apply(objType: Type, field: CangjieFieldReference)(obj: Node) = proto(objType, field)(obj)
+      def proto(field: CangjieFieldReference) = Prototype.intern(Proto(field))
+      def apply(field: CangjieFieldReference)(obj: Node) = proto(field)(obj)
     }
 
     class Store private(proto: Store.Proto) extends NodeWithFixedArgs(proto) with NotProducesValue with AtomicNode {
@@ -876,14 +876,14 @@ trait CangjieNodes { self: Universe =>
     }
 
     object Store {
-      case class Proto private[Store](obj: Type, field: CangjieFieldReference)
-        extends FixedArgs[Store](ControlType, MemoryType, obj, irType(field))(ControlType) with ControlMemoryTagged[Store] {
+      case class Proto private[Store](field: CangjieFieldReference)
+        extends FixedArgs[Store](ControlType, MemoryType, TRefType, irType(field))(ControlType) with ControlMemoryTagged[Store] {
 
         def newInstance() = new Store(this)
       }
 
-      def proto(obj: Type, field: CangjieFieldReference) = Prototype.intern(Proto(obj, field))
-      def apply(objType: Type, field: CangjieFieldReference)(obj: Node, value: Node) = proto(objType, field)(obj, value)
+      def proto(field: CangjieFieldReference) = Prototype.intern(Proto(field))
+      def apply(field: CangjieFieldReference)(obj: Node, value: Node) = proto(field)(obj, value)
     }
 
     class CAS private(proto: CAS.Proto) extends NodeWithFixedArgs(proto) with ProducesValue with AtomicNode {
@@ -893,16 +893,16 @@ trait CangjieNodes { self: Universe =>
     }
 
     object CAS {
-      case class Proto private[CAS](obj: Type, field: CangjieFieldReference)
-        extends FixedArgs[CAS](ControlType, MemoryType, obj, irType(field), irType(field))(ValueType(SignatureType.Boolean))
+      case class Proto private[CAS](field: CangjieFieldReference)
+        extends FixedArgs[CAS](ControlType, MemoryType, TRefType, irType(field), irType(field))(ValueType(SignatureType.Boolean))
           with ControlMemoryValueTagged[CAS] {
 
         def newInstance() = new CAS(this)
       }
 
-      def proto(obj: Type, field: CangjieFieldReference) = Prototype.intern(Proto(obj, field))
-      def apply(objType: Type, field: CangjieFieldReference)(obj: Node, compareVal: Node, swapVal: Node) =
-        proto(objType, field)(obj, compareVal, swapVal)
+      def proto(field: CangjieFieldReference) = Prototype.intern(Proto(field))
+      def apply(field: CangjieFieldReference)(obj: Node, compareVal: Node, swapVal: Node) =
+        proto(field)(obj, compareVal, swapVal)
     }
 
     class Simple private(proto: Simple.Proto) extends NodeWithFixedArgs(proto) with ProducesValue with AtomicNode {
@@ -916,20 +916,20 @@ trait CangjieNodes { self: Universe =>
         case SWAP, FETCH_ADD, FETCH_SUB, FETCH_AND, FETCH_OR, FETCH_XOR
       }
 
-      case class Proto private[Simple](kind: Kind, obj: Type, field: CangjieFieldReference)
-        extends FixedArgs[Simple](ControlType, MemoryType, obj, irType(field))(irType(field))
+      case class Proto private[Simple](kind: Kind, field: CangjieFieldReference)
+        extends FixedArgs[Simple](ControlType, MemoryType, TRefType, irType(field))(irType(field))
           with ControlMemoryValueTagged[Simple] {
         def newInstance() = new Simple(this)
       }
 
-      def proto(kind: Kind, obj: Type, field: CangjieFieldReference): Proto = Proto(kind, obj, field)
+      def proto(kind: Kind, field: CangjieFieldReference): Proto = Proto(kind, field)
 
-      def swap    (objType: Type, field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.SWAP,      objType, field)(obj, value)
-      def fetchAdd(objType: Type, field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_ADD, objType, field)(obj, value)
-      def fetchSub(objType: Type, field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_SUB, objType, field)(obj, value)
-      def fetchAnd(objType: Type, field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_AND, objType, field)(obj, value)
-      def fetchOr (objType: Type, field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_OR,  objType, field)(obj, value)
-      def fetchXor(objType: Type, field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_XOR, objType, field)(obj, value)
+      def swap    (field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.SWAP,      field)(obj, value)
+      def fetchAdd(field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_ADD, field)(obj, value)
+      def fetchSub(field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_SUB, field)(obj, value)
+      def fetchAnd(field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_AND, field)(obj, value)
+      def fetchOr (field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_OR,  field)(obj, value)
+      def fetchXor(field: CangjieFieldReference)(obj: Node, value: Node) = proto(Kind.FETCH_XOR, field)(obj, value)
     }
   }
 

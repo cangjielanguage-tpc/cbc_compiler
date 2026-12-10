@@ -950,16 +950,16 @@ trait Deserialization extends IOComponent with UCEComponent { self: Universe =>
           InstanceOfGeneric.proto(read.sigType())
 
         case AtomicOps.Load.Proto =>
-          AtomicOps.Load.proto(read.tpe(), read.cangjieFieldReference())
+          AtomicOps.Load.proto(read.cangjieFieldReference())
 
         case AtomicOps.Store.Proto =>
-          AtomicOps.Store.proto(read.tpe(), read.cangjieFieldReference())
+          AtomicOps.Store.proto(read.cangjieFieldReference())
 
         case AtomicOps.CAS.Proto =>
-          AtomicOps.CAS.proto(read.tpe(), read.cangjieFieldReference())
+          AtomicOps.CAS.proto(read.cangjieFieldReference())
 
         case AtomicOps.Simple.Proto =>
-          AtomicOps.Simple.proto(read.enumeration(AtomicOps.Simple.Kind.fromOrdinal), read.tpe(), read.cangjieFieldReference())
+          AtomicOps.Simple.proto(read.enumeration(AtomicOps.Simple.Kind.fromOrdinal), read.cangjieFieldReference())
 
         case NewGeneric.Proto =>
           NewGeneric.proto(read.sigType())
