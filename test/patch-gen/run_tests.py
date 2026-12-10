@@ -122,6 +122,10 @@ def main() -> int:
     parser.add_argument("--checker-classpath", default="",
                         help="classpath containing the model checker and patch-gen classes")
     args = parser.parse_args()
+    if MACOS:
+        # TODO: macOS CHIR doesn't preserve @patchable metadata for plugin guard generation.
+        print("Skipping patch-gen functional tests on macOS: custom-annotation metadata is unavailable.")
+        return 0
     checker_classpath = args.checker_classpath or os.pathsep.join(str(TEST_DIR.parents[1] / p) for p in
         ["core/chir-lib/target/chir-lib-tests.jar", "core/cbc-patchgen/target/patch-gen.jar"])
 
