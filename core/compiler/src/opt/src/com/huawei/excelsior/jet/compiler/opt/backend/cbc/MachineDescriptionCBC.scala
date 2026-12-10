@@ -315,7 +315,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
     case _: (New | BitcodeDeferred.New | NewArray | NewArrayGeneric | BitcodeDeferred.NewArray | Evacuate | UniversalGeneric.CopyResultVST | SpawnClosure | NewGeneric) => ir1Set
 
-    case n: CanThrow if n.canThrow => ir1Set
+    case n: CanThrow if n.canThrow => ir1Set // todo: remove?
 
     case _ => super.resultResourcesSetImpl(node)
   }

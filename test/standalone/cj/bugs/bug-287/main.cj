@@ -1,4 +1,4 @@
-import std.sync.{AtomicBool, SyncCounter}
+import std.sync.{AtomicBool, AtomicInt64, SyncCounter}
 
 let exceptionCount = 100000
 var garbage: Array<Int64> = [0]
@@ -9,6 +9,33 @@ class Marker {
     init(value: Int64) {
         this.value = value
     }
+}
+
+@OverflowThrowing
+func subtractOrReadOperand(left: Int64, right: Int64): Int64 {
+    try {
+        return left - right
+    } catch (_: OverflowException) {
+        return left
+    }
+}
+
+@OverflowThrowing
+func subtractOrReadFloat(left: Int64, right: Int64, kept: Float64): Float64 {
+    try {
+        return Float64(left - right) + kept
+    } catch (_: OverflowException) {
+        return kept
+    }
+}
+
+@OverflowWrapping
+func testImplicitThrowPreservesRegs(): Unit {
+    let input = AtomicInt64(1).load()
+    println(subtractOrReadOperand(1, input + 1) == -1)
+    println(subtractOrReadFloat(1, input + 1, 2.5) == 1.5)
+    println(subtractOrReadOperand(Int64.Min, input) == Int64.Min)
+    println(subtractOrReadFloat(Int64.Min, input, 2.5) == 2.5)
 }
 
 @OverflowThrowing
@@ -183,6 +210,7 @@ main(): Int64 {
     }
     started.waitUntilZero()
     try {
+        testImplicitThrowPreservesRegs()
         println(testOverflow())
         println(testCheckedCast())
         println(testCheckedCastGCMap())
