@@ -15,9 +15,9 @@ import scala.collection.mutable
 
 /** The native side of a unit's reference tables, and the numbering behind it.
   *
-  * A machine-code method names its callees by `func_table` slot, but the slots
-  * are minted here rather than at parse time: which references exist is only
-  * known once the whole file is built. This pass therefore runs between
+  * A machine-code method names its callees by `slot_table` index, but the
+  * indices are minted here rather than at parse time: which references exist is
+  * only known once the whole file is built. This pass therefore runs between
   * `build()` and the writing of either artifact, assigns every [[AotSlot]] its
   * index as a side effect, and reports the resulting lists to both writers.
   *
@@ -26,14 +26,19 @@ import scala.collection.mutable
   * methods in definition order and fixups in position order. The `.cbc` keeps
   * its own numbering, so the two sides are bridged by the lists carried here,
   * never by position.
+  *
+  * `slot_table` and `tramp_table` share the index, so a single count describes
+  * both and the call site and the stub can never disagree on which slot they
+  * mean.
   */
-object AotCodeTable {
+object AotUnitRefs {
 
   /** A unit that has no machine-code methods, so nothing to number. It is the
-    * table of a `.cbc`-only unit, which is never written as an object, so its
-    * name is never used.
+    * refs of a `.cbc`-only unit, which is never written as an object, so its
+    * names are never used.
     */
-  val empty: AotCodeTable = new AotCodeTable("", new TableSymbol("func_table"), IndexedSeq.empty, 0)
+  val empty: AotUnitRefs =
+    new AotUnitRefs("", new TableSymbol("slot_table"), new TableSymbol("tramp_table"), IndexedSeq.empty, 0)
 
   /** A reference and the table index it was given on first use. */
   final case class Entry(reference: MethodReference, index: Int)
@@ -41,23 +46,25 @@ object AotCodeTable {
   /** The reference lists of one machine-code method. */
   final case class MethodTable(defIndex: Int, method: Method, funcs: IndexedSeq[Entry])
 
-  def collect(file: CbcFile): AotCodeTable = {
-    // The symbol the machine code reaches the table through. Its identity is
-    // all the assembler sees; the writer binds it to the object-file symbol.
-    val funcTable = new TableSymbol("func_table")
+  def collect(file: CbcFile): AotUnitRefs = {
+    // The symbols the machine code reaches the tables through. Their identity
+    // is all the assembler sees; the writer binds them to the object-file
+    // symbols.
+    val slotTable = new TableSymbol("slot_table")
+    val trampTable = new TableSymbol("tramp_table")
     val funcs = mutable.LinkedHashMap.empty[MethodReference, Int]
 
     val methods = aotMethods(file).zipWithIndex.map { (method, defIndex) =>
       val slots = method.aotCode.get.segment.getFixups.collect { case slot: AotSlot => slot }
       val entries = slots.map { slot =>
         val index = funcs.getOrElseUpdate(slot.target, funcs.size)
-        slot.assign(funcTable, index)
+        slot.assign(slotTable, index)
         Entry(slot.target, index)
       }
       MethodTable(defIndex, method, entries.distinct.toIndexedSeq)
     }
 
-    new AotCodeTable(file.fingerprint.getOrElse(""), funcTable, methods, funcs.size)
+    new AotUnitRefs(file.fingerprint.getOrElse(""), slotTable, trampTable, methods, funcs.size)
   }
 
   /** Every machine-code method of the unit, in definition order.
@@ -81,20 +88,21 @@ object AotCodeTable {
 
 /** The tables of one unit, in `def_table` order.
   *
-  * `funcCount` is also the size of `fuh_table`, which runs parallel to
-  * `func_table` entry by entry.
+  * `funcCount` is also the size of `slot_table` and of `tramp_table`, which run
+  * parallel to each other entry by entry.
   *
   * `fingerprint` is the name the unit declares for itself in the `.cbc`
   * header. The object repeats it in the descriptor, so it is taken from the
   * `.cbc` rather than passed in separately: the two files have to agree on it,
   * and this way they cannot disagree.
   */
-final class AotCodeTable private (val fingerprint: String,
-                                  val funcTable: Symbol,
-                                  val methods: IndexedSeq[AotCodeTable.MethodTable],
-                                  val funcCount: Int) {
+final class AotUnitRefs private (val fingerprint: String,
+                                val slotTable: Symbol,
+                                val trampTable: Symbol,
+                                val methods: IndexedSeq[AotUnitRefs.MethodTable],
+                                val funcCount: Int) {
 
   private val byMethod = methods.map(m => m.method -> m).toMap
 
-  def of(method: Method): Option[AotCodeTable.MethodTable] = byMethod.get(method)
+  def of(method: Method): Option[AotUnitRefs.MethodTable] = byMethod.get(method)
 }

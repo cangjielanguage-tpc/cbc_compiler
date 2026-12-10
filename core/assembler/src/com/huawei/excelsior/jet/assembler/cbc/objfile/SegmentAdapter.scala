@@ -225,8 +225,10 @@ final class SegmentAdapter(arch: Arch) {
 
     val bound = boundSymbols.get(target)
     if (bound != null) {
-      // The symbol contributes its own value on top of the section base.
-      return (BySymbol(bound), baked + positionBias - bound.value)
+      // The linker adds the symbol's value on top of the section base, which is
+      // already what the baked value assumes: the assembler emitted it as if
+      // the target started at zero of its section.
+      return (BySymbol(bound), baked + positionBias)
     }
 
     val holder = target match {

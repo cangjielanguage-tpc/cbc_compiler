@@ -28,7 +28,7 @@ import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSecti
   * header, which the runtime matches the loaded file by.
   *
   * Prototype 0 writes the tables at their real size, filled as far as
-  * [[AotCodeTable]] knows them: direct calls are numbered, the remaining tables
+  * [[AotUnitRefs]] knows them: direct calls are numbered, the remaining tables
   * have no references yet and are empty. The descriptor is written for real, so
   * the layout is exercised from the first object rather than from the first
   * table.
@@ -36,13 +36,17 @@ import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSecti
 object CbcFileObjectWriter {
 
   /** Field offsets inside the descriptor, and the size of the fixed part
-    * before the package name is inlined right behind it.
+    * before the fingerprint is inlined right behind it.
+    *
+    * A field is either the offset of a table from the start of the descriptor,
+    * or a count. Every offset is relative, so the section stays position
+    * independent and the unit can be loaded anywhere.
     */
   private object Descriptor {
-    val Name = 0
+    val Fingerprint = 0
     val DefTable = 4
-    val FuncTable = 8
-    val FuhTable = 12
+    val SlotTable = 8
+    val TrampTable = 12
     val GvTable = 16
     val TypeTable = 20
     val DefCount = 24
@@ -62,6 +66,14 @@ object CbcFileObjectWriter {
     val Size = 16
   }
 
+  /** One `slot_table` entry: the function handle and the address to call.
+    *
+    * The pair is what lets a call site be filled in one place and read
+    * without a lock: the handle is claimed once by compare-and-swap, and the
+    * target is then published to it. Shared with `AOT_SLOT_SIZE`.
+    */
+  private val SlotSize = 16
+
   private val CodeAlignment = 16
   private val AddrSize = 8
 
@@ -75,21 +87,21 @@ object CbcFileObjectWriter {
   private val DescriptorSymbol = "cbc_desc"
   private val LinkSymbol = "cbc_link"
 
-  def write(table: AotCodeTable, foreignSymbols: IndexedSeq[ForeignSymbol], arch: Arch): ObjectFile =
-    new UnitWriter(arch, table, foreignSymbols).write()
+  def write(refs: AotUnitRefs, foreignSymbols: IndexedSeq[ForeignSymbol], arch: Arch): ObjectFile =
+    new UnitWriter(arch, refs, foreignSymbols).write()
 
   private final class UnitWriter(arch: Arch,
-                                 table: AotCodeTable,
+                                 refs: AotUnitRefs,
                                  foreignSymbols: IndexedSeq[ForeignSymbol]) {
 
     private val file = new ObjectFile(arch)
     private val adapter = new SegmentAdapter(arch)
-    private val methods = table.methods.map(_.method)
+    private val methods = refs.methods.map(_.method)
     private val defCount = methods.length
 
     // Only direct calls are numbered so far; the remaining tables have no
     // references to carry and are still written at their (zero) size.
-    private val funcCount = table.funcCount
+    private val funcCount = refs.funcCount
     private val gvCount = 0
     private val typeCount = 0
 
@@ -102,6 +114,8 @@ object CbcFileObjectWriter {
     private val linkRef = new NamedSymbol(LinkSymbol)
 
     private var defTableSymbol: Symbol = _
+    private var trampTableSymbol: Symbol = _
+    private var universalTrampolineSymbol: Symbol = _
     private var initStubSymbol: Symbol = _
     private val tableSymbols = collection.mutable.LinkedHashMap.empty[String, Symbol]
 
@@ -131,10 +145,15 @@ object CbcFileObjectWriter {
       }
     }
 
-    /** `.text`: `def_table`, then the method bodies, then the init stub.
+    /** `.text`: `def_table`, the method bodies, `tramp_table`, the universal
+      * trampoline, then the init stub.
       *
       * Each body is already an emitted segment, appended verbatim; appending
       * rebases its labels, so the fixups it carries stay correct.
+      *
+      * The stubs follow each other with no alignment between them, so that one
+      * stub reaches the trampoline by a fixed distance the writer knows while
+      * emitting it.
       */
     private def writeText(): ContentSection = {
       val asm = MachineEmitter(arch)
@@ -149,6 +168,19 @@ object CbcFileObjectWriter {
         asm.appendCode(method.aotCode.get.segment)
         label
       }
+
+      asm.alignCode(CodeAlignment)
+      val trampLabel = asm.newBoundLabel
+      val stubSize = asm.trampolineStubSize
+      for (slot <- 0 until funcCount) {
+        asm.trampolineStub(slot, (funcCount - slot) * stubSize)
+      }
+
+      val trampolineLabel = asm.newBoundLabel
+      asm.universalTrampoline(refs.slotTable)
+      // The label marks the trampoline's end, so that its size stays its own
+      // rather than growing to the alignment padding that follows.
+      val trampolineEnd = asm.newBoundLabel
 
       asm.alignCode(CodeAlignment)
       val initLabel = asm.newBoundLabel
@@ -169,8 +201,19 @@ object CbcFileObjectWriter {
       }
 
       val text = adapter.addContent(file, ".text", SectionKind.Text, segment)
+
       defTableSymbol = new Symbol("def_table", Binding.Local, SymbolType.Object, size = defCount * 4L)
       text.defineSymbolAt(defTableSymbol, tableLabel.position)
+
+      trampTableSymbol = new Symbol("tramp_table", Binding.Local, SymbolType.Object, size = funcCount * stubSize.toLong)
+      text.defineSymbolAt(trampTableSymbol, trampLabel.position)
+
+      // Nothing branches here by name -- a stub reaches it by distance -- but
+      // the symbol is what makes the trampoline visible in a disassembly.
+      universalTrampolineSymbol = new Symbol("universal_trampoline", Binding.Local, SymbolType.Func,
+        size = trampolineEnd.position - trampolineLabel.position)
+      text.defineSymbolAt(universalTrampolineSymbol, trampolineLabel.position)
+
       val initStub = new Symbol(InitStub, Binding.Local, SymbolType.Func, size = segment.length - initLabel.position)
       text.defineSymbolAt(initStub, initLabel.position)
       adapter.bind(initStubRef, initStub)
@@ -178,20 +221,19 @@ object CbcFileObjectWriter {
       text
     }
 
-    /** `.bss`: the four tables the interpreter fills, and the registry node.
+    /** `.bss`: the tables the interpreter fills, and the registry node.
       *
-      * Zero at load, hence `.bss`. `func_table` and `fuh_table` share
+      * Zero at load, hence `.bss`. `slot_table` and `tramp_table` share
       * `func_count`, so the two always stay index-compatible.
       *
-      * `func_table` comes first because [[AotSlot]] bakes the slot offset
+      * `slot_table` comes first because [[AotSlot]] bakes the slot offset
       * relative to the symbol, and the adapter subtracts the symbol's own
       * offset from it. That subtraction is only correct while the symbol sits
       * at offset zero.
       */
     private def writeBss(): BssSection = {
       val sizes = Seq(
-        "func_table" -> funcCount * AddrSize,
-        "fuh_table" -> funcCount * AddrSize, // parallel to func_table
+        "slot_table" -> funcCount * SlotSize,
         "gv_table" -> gvCount * AddrSize,
         "type_table" -> typeCount * AddrSize,
         LinkSymbol -> Link.Size
@@ -209,12 +251,14 @@ object CbcFileObjectWriter {
         tableSymbols.put(name, symbol)
         offset += size
       }
-      adapter.bind(table.funcTable, tableSymbols("func_table"))
+      adapter.bind(refs.slotTable, tableSymbols("slot_table"))
+      adapter.bind(refs.trampTable, trampTableSymbol)
       adapter.bind(linkRef, tableSymbols(LinkSymbol))
       bss
     }
 
-    /** The descriptor: 32-bit offsets from its own start, then the name inline.
+    /** The descriptor: 32-bit offsets from its own start, then the fingerprint
+      * inline.
       *
       * Read-only and position independent -- absolute pointers would force
       * `DT_TEXTREL` under PIE, so the tables are reached by offset instead.
@@ -223,8 +267,8 @@ object CbcFileObjectWriter {
       val info = new Segment
       info.alignStart(4)
       info.putZeroes(Descriptor.Size)
-      info.putBytes((table.fingerprint + "\u0000").getBytes("UTF-8"))
-      info.setW32(Descriptor.Name, Descriptor.Size)
+      info.putBytes((refs.fingerprint + "\u0000").getBytes("UTF-8"))
+      info.setW32(Descriptor.Fingerprint, Descriptor.Size)
       info.setW32(Descriptor.DefCount, defCount)
       info.setW32(Descriptor.FuncCount, funcCount)
       info.setW32(Descriptor.GvCount, gvCount)
@@ -237,8 +281,8 @@ object CbcFileObjectWriter {
 
       val tables = Seq(
         Descriptor.DefTable -> defTableSymbol,
-        Descriptor.FuncTable -> tableSymbols("func_table"),
-        Descriptor.FuhTable -> tableSymbols("fuh_table"),
+        Descriptor.SlotTable -> tableSymbols("slot_table"),
+        Descriptor.TrampTable -> trampTableSymbol,
         Descriptor.GvTable -> tableSymbols("gv_table"),
         Descriptor.TypeTable -> tableSymbols("type_table")
       )

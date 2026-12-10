@@ -35,17 +35,7 @@ call qword ptr [rip + slot_table + 16 * s + 8]
 ```
 
 aarch64 has no indirect call through memory. It builds the slot address, loads
-it and calls it, three instructions:
-
-```
-adrp  x16, slot_table
-ldr   x16, [x16, #(16 * s + 8 + :lo12:slot_table)]
-blr   x16
-```
-
-The low 12 bits of `slot_table` fold into the load because that immediate is 12
-bits scaled by 8, which covers a window of 32 kB. The sum above has to be below
-that limit; when it is not, the address is built in two steps instead:
+it and calls it, four instructions:
 
 ```
 adrp  x16, slot_table
@@ -53,6 +43,15 @@ add   x16, x16, :lo12:slot_table
 ldr   x16, [x16, #(16 * s + 8)]
 blr   x16
 ```
+
+The address is built in two steps, `adrp` and `add` with `:lo12:`, because that
+is the only symbol addressing the assembler has: it is the sequence `adr`
+emits for an external symbol, with both of its relocations. Folding the low 12
+bits of the symbol into the load instead would save one instruction and needs
+a relocation on a load immediate, which the standard object writer does not
+have yet; saving that instruction is a later improvement. The load takes the
+slot offset as an unsigned immediate scaled by 8, so it reaches 32 kB past
+`slot_table` and the table holds at most 2047 slots.
 
 `x16` is `IP0`, the intra procedure call scratch register. `x9` and `x11` are
 mutual scratch registers used by the trampoline below.
@@ -102,7 +101,7 @@ On aarch64:
 
 ```
 tramp_table[s]:
-  mov  w9, #s
+  movz x9, #s
   b    universal_trampoline
 ```
 
@@ -117,9 +116,25 @@ One per unit, a local symbol in the unit's own `.text`. It is not shared with
 ```
 universal_trampoline:            // eax = s
   lea  r11, [rip + slot_table]
-  lea  r11, [r11 + rax * 16]     // r11 = &slot_table[s]
+  shl  rax, 4                    // rax = 16 * s
+  add  r11, rax                  // r11 = &slot_table[s]
   mov  rax, [r11]                // rax = slot_table[s].fuh
   jmp  [rax + FUNCTION_HANDLE_CODE_ADDR_OFFSET]
+```
+
+The index is scaled by a shift rather than by the scale field of `lea`, which
+only encodes 1, 2, 4 and 8.
+
+On aarch64:
+
+```
+universal_trampoline:            // x9 = s
+  adrp x11, slot_table
+  add  x11, x11, :lo12:slot_table
+  add  x11, x11, x9, lsl #4      // x11 = &slot_table[s]
+  ldr  x10, [x11]                // x10 = slot_table[s].fuh
+  ldr  x10, [x10, #FUNCTION_HANDLE_CODE_ADDR_OFFSET]
+  br   x10
 ```
 
 It reads the handle and jumps. The handle is always there: a method runs only

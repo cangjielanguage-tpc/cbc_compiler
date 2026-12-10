@@ -59,11 +59,28 @@ private final class Arm64MachineEmitter extends MachineEmitter {
     }
   }
 
-  /** The slot load leaves the callee in `ip1`, which the call then reaches. */
+  /** The slot load leaves the callee in `ip1`, which `blr` then reaches;
+    * aarch64 has no indirect call through memory.
+    */
   override def callSlot(target: MethodReference): Unit = {
     gen.aotSlot(target)
     gen.blr(IP1)
   }
 
   override protected def move(dst: X, src: X): Unit = gen.mov(dst, src)
+
+  override def trampolineStubSize: Int = Arm64MachineEmitter.TrampolineStubSize
+
+  override def trampolineStub(index: Int, toTrampoline: Int): Unit =
+    gen.trampolineStub(index, toTrampoline)
+
+  override def universalTrampoline(slotTable: Symbol): Unit = gen.universalTrampoline(slotTable)
+}
+
+private object Arm64MachineEmitter {
+
+  /** `movz x9, index` then `b trampoline`, which matches `AOT_TRAMP_SIZE` in
+    * the engine.
+    */
+  val TrampolineStubSize = 8
 }

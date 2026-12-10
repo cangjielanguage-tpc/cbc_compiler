@@ -1699,7 +1699,7 @@ private object MachineInstructionParser {
   instr("mov.64")  { (e, s) => e.mov64(s.ireg, s.ireg) }
   instr("mov.ref") { (e, s) => e.movRef(s.ireg, s.ireg) }
 
-  // A direct call goes through the callee's `func_table` slot, because the
+  // A direct call goes through the callee's `slot_table` entry, because the
   // callee may be interpreted; a foreign one is reached by name, because the
   // linker is the only thing that knows where it is.
   instr("call.direct")  { (e, s) => val (t, args) = s.callTarget; e.callDirect(t, args) }

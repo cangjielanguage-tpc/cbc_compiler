@@ -200,7 +200,6 @@ object CbcFileFormat {
     case PRIVATE   extends MethodFlag(0x3, 0x0001)
     case PROTECTED extends MethodFlag(0x3, 0x0002)
 
-    // Body is machine code emitted by us into the unit's object file.
     case AOT          extends MethodFlag(0x0004, 0x0004)
     case FINAL        extends MethodFlag(0x0008, 0x0008)
     case FOREIGN      extends MethodFlag(0x0010, 0x0010)
@@ -316,10 +315,6 @@ object CbcFileFormat {
 
   /** Machine code of a method whose body is compiled to native code by us,
     * instead of CBC bytecode (`MethodCode`). The two are mutually exclusive.
-    *
-    * Immutable on purpose: the native indices of the reference metadata need a
-    * whole-file view, so they are collected upstream and passed to the
-    * constructor, never patched in afterwards.
     */
   case class AotMethodCode(segment: Segment)
 

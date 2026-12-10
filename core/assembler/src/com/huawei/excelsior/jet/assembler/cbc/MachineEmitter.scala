@@ -59,6 +59,27 @@ private[cbc] trait MachineEmitter {
   /** Call `symbol` through the platform's inter-module call sequence. */
   def call(symbol: Symbol): Unit
 
+  /** Size of one trampoline stub, in bytes. */
+  def trampolineStubSize: Int
+
+  /** Emit one trampoline stub, so that a slot starts out pointing at it.
+    *
+    * The stub hands `index` to the unit's universal trampoline in a scratch
+    * register and branches to it; `toTrampoline` is the distance from the start
+    * of the stub to the trampoline, which directly follows the last stub. Both
+    * instructions are emitted as fixed-size bytes rather than through a fixup,
+    * because a slot's trampoline is a fixed stride away and a relaxation or a
+    * relocation would break that stride.
+    */
+  def trampolineStub(index: Int, toTrampoline: Int): Unit
+
+  /** Emit the trampoline every stub of a unit branches to.
+    *
+    * It reads `slot_table[index]` and jumps to the code address of the handle
+    * it finds; the index arrives in the scratch register the stub used.
+    */
+  def universalTrampoline(slotTable: Symbol): Unit
+
   /** Enter the method's frame.
     *
     * A method is entered with the stack pointer 8 mod 16, while a call
@@ -89,7 +110,7 @@ private[cbc] trait MachineEmitter {
     ret()
   }
 
-  /** Call the method `target` names through its `func_table` slot.
+  /** Call the method `target` names through its `slot_table` entry.
     *
     * `args` holds the CBC register of each argument, in order.
     */
@@ -118,7 +139,7 @@ private[cbc] trait MachineEmitter {
     */
   final def foreignSymbols: IndexedSeq[ForeignSymbol] = foreignRefs.toIndexedSeq
 
-  /** Load the target of a `func_table` slot and call through it. */
+  /** Call through the `slot_table` entry of `target`. */
   protected def callSlot(target: MethodReference): Unit
 
   /** Move the value of physical register `src` to `dst`. */

@@ -70,17 +70,17 @@ object AsmParser {
     // Both artifacts describe the same unit and share the numbering of its
     // reference tables, so the numbering is collected once, from the built
     // file, and handed to both writers.
-    val aotTable = AotCodeTable.collect(cbcFile)
+    val unitRefs = AotUnitRefs.collect(cbcFile)
 
     Using.resource(DataOutput.fromFile(constructOutputPath(inputPath.toString))) { out =>
-      CbcFileEncoder.gen(cbcFile, aotTable, out)
+      CbcFileEncoder.gen(cbcFile, unitRefs, out)
     }
 
     // The two files are written by two writers, in that order, rather than by
     // one orchestrator: the object is an addition to the `.cbc`, not a
     // replacement, and folding them together is a later cleanup.
     if (hasAotMethods(cbcFile)) {
-      val objectFile = CbcFileObjectWriter.write(aotTable, parser.foreignSymbols, TARGET_CPU_ARCH)
+      val objectFile = CbcFileObjectWriter.write(unitRefs, parser.foreignSymbols, TARGET_CPU_ARCH)
       Using.resource(DataOutput.fromFile(constructObjectPath(inputPath.toString))) { out =>
         Elf64Writer.writeTo(objectFile, out)
       }

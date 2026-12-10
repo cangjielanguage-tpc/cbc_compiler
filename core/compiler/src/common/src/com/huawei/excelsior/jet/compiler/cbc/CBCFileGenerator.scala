@@ -9,7 +9,7 @@
 package com.huawei.excelsior.jet.compiler.cbc
 
 import com.huawei.excelsior.jet.assembler.Segment
-import com.huawei.excelsior.jet.assembler.cbc.{AotCodeTable, CbcFileFormat, ExceptionTable, SourceCodeInfo}
+import com.huawei.excelsior.jet.assembler.cbc.{AotUnitRefs, CbcFileFormat, ExceptionTable, SourceCodeInfo}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector.LiveState
 import com.huawei.excelsior.jet.compiler.Env.isStandalone
@@ -33,7 +33,7 @@ object CBCFileGenerator {
   def env_=(newEnv: Environment): Unit = this._env = newEnv
 
   def generate(builder: CbcFileFormat.Builder, output: Path,
-               generationTarget: GenerationTarget = CBC): Option[AotCodeTable] = {
+               generationTarget: GenerationTarget = CBC): Option[AotUnitRefs] = {
     CbcFileEncoderAdapter.generate(builder, output, generationTarget)
   }
 

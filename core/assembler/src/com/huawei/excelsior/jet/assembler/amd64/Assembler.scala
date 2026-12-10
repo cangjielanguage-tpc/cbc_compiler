@@ -479,12 +479,38 @@ final class Assembler(features: Feature*) extends AsmEmitter.WithLiterals { self
   def call(target: Symbol): Unit =
     e.addFixup(new Fixups.Jump(target, true, e.supports(Feature.SHORTJUMPS)))
 
-  /** Load a `func_table` entry into `r11`, so that `call r11` reaches it. */
+  /** Emit the call through a `slot_table` entry, as `call [slot_table + 16*s + 8]`. */
   def aotSlot(target: MethodReference): AotSlot = {
     val fixup = new AotSlotAmd64(target)
     addFixup(fixup)
     fixup
   }
+
+  /** Emit the trampoline the slots of a unit start out pointing at. */
+  def universalTrampoline(slotTable: Symbol): Unit =
+    addFixup(new UniversalTrampolineAmd64(slotTable))
+
+  /** Emit one trampoline stub: `mov eax, index`, then `jmp` to the trampoline
+    * `toTrampoline` bytes further on.
+    *
+    * Written as raw bytes rather than through a fixup, because a slot's
+    * trampoline is a fixed stride away: the jump may not be relaxed to its
+    * short form, and it carries no relocation.
+    */
+  def trampolineStub(index: Int, toTrampoline: Int): Unit = {
+    val rel = toTrampoline - AotTrampSize
+    e.emitBytes(
+      0xb8, // mov eax, imm32: writing the 32-bit register clears the upper half
+      index & 0xff, (index >>> 8) & 0xff, (index >>> 16) & 0xff, (index >>> 24) & 0xff,
+      0xe9, // jmp rel32, from the end of this instruction
+      rel & 0xff, (rel >>> 8) & 0xff, (rel >>> 16) & 0xff, (rel >>> 24) & 0xff
+    )
+  }
+
+  /** `mov eax, s` then `jmp trampoline`, which matches `AOT_TRAMP_SIZE` in
+    * the engine.
+    */
+  private val AotTrampSize = 10
 
   /** unconditional jump to target */
   def jmp(target: AddrMode): Unit = e.opAW(0xff, 4, target)

@@ -43,7 +43,7 @@ import xscala.io.{DataInput, DataOutput, Path}
 import xscala.util.UInt
 import java.nio.file.{Files, Paths}
 import com.huawei.excelsior.jet.assembler.cbc.NewAsmParser
-import com.huawei.excelsior.jet.assembler.cbc.{AotCodeTable, ForeignSymbol}
+import com.huawei.excelsior.jet.assembler.cbc.{AotUnitRefs, ForeignSymbol}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileObjectWriter
 import com.huawei.excelsior.objfile.elf.Elf64Writer
 
@@ -486,10 +486,10 @@ object CangjieMain {
   /// actually has machine-code methods. Both files describe the same unit and
   /// share the numbering of its reference tables, which is why the table comes
   /// back from the `.cbc` writer rather than being collected a second time.
-  private def writeObjectFile(aotTable: AotCodeTable): Unit = {
+  private def writeObjectFile(unitRefs: AotUnitRefs): Unit = {
     val cbcPath = getOutputCbcPath
     val name = cbcPath.name.stripSuffix(".cbc")
-    val objectFile = CbcFileObjectWriter.write(aotTable, foreignSymbols.toIndexedSeq, Environment.TARGET_CPU_ARCH)
+    val objectFile = CbcFileObjectWriter.write(unitRefs, foreignSymbols.toIndexedSeq, Environment.TARGET_CPU_ARCH)
     Using.resource(DataOutput.fromFile(Path(name + ".o").toString)) { out =>
       Elf64Writer.writeTo(objectFile, out)
     }
@@ -549,10 +549,10 @@ object CangjieMain {
     xiEnv.config.setEquation2("CPURequirements", xiEnv.config.equation("CompilerCPURequirements"))
 
     if (targetArch == CBC) {
-      val aotTable = O2Env.stage(Stage.CBCFileGenerator) {
+      val unitRefs = O2Env.stage(Stage.CBCFileGenerator) {
         CBCFileGenerator.generate(cbcBuilder, getOutputCbcPath)
       }
-      aotTable.foreach(writeObjectFile)
+      unitRefs.foreach(writeObjectFile)
       xPDB.closeAll()
     } else {
       if (genDwarf) {
