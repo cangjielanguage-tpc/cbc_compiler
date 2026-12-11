@@ -15,12 +15,9 @@ import com.huawei.excelsior.jet.assembler.{Label, Symbol}
 
 /** The trampolines of the AOT call path, emitted through [[Assembler]].
   *
-  * A slot starts out pointing at a stub. The stub hands the slot index to the
-  * universal trampoline in `x9` and branches to it, and the trampoline jumps
-  * through the code address of the handle the slot holds. Both are a fixed
-  * number of bytes: a slot's stale target is replaced by a fixed stride the
-  * interpreter writes into, and by a branch the object writer resolves without
-  * knowing the slot.
+  * A slot starts out pointing at a stub, which hands the slot index to the
+  * universal trampoline in `x9`. Both are a fixed number of bytes, because a
+  * slot's stale target is replaced by a stride the interpreter writes into.
   */
 object Trampolines {
 
@@ -38,7 +35,7 @@ object Trampolines {
     * scaled load offset of a slot caps at 2047.
     */
   def stub(asm: Assembler, index: Int, trampoline: Label): Unit = {
-    assert((index & ~0xffff) == 0, s"slot index does not fit MOVZ: $index")
+    assert(index >= 0 && (index & ~0xffff) == 0, s"slot index does not fit MOVZ: $index")
     val start = asm.currentPosition
     asm.movz(X9, index, 0)
     asm.b(trampoline)
@@ -46,23 +43,14 @@ object Trampolines {
     assert(size == StubSize, s"trampoline stub is $size bytes, expected $StubSize")
   }
 
-  /** Emit the trampoline every stub of a unit branches to.
-    *
-    * `adr` builds `&slot_table[index]` from `adrp`/`add`, the same symbol
-    * addressing an external reference uses. The scaled add applies the 16-byte
-    * slot stride, because a load's scaled immediate caps at 32760 and a table
-    * of more than 2047 slots would overflow it; `x9` is zero extended, so the
-    * shift is exact.
-    *
-    * The handle is then read from the slot into `x9` and branched through the
-    * code address. `x11` still holds `&slot_table[index]` at the branch, which
-    * the self-healing wrapper writes back through.
-    */
+  /** Emit the trampoline every stub of a unit branches to. */
   def universal(asm: Assembler, slotTable: Symbol): Unit = {
-    asm.adr(X11, slotTable)
+    asm.adr(X11, slotTable) // x11 <- &slot_table, adrp + add
+    // A slot is 16 bytes; a scaled load immediate caps at 32760, which a table
+    // of more than 2047 slots would overflow. x9 is zero extended.
     asm.add(X11, X11, R(X9, LSL, 4))
-    asm.ldr(X9, M(X11, 0))
-    asm.ldr(X10, M(X9, CodeAddrOffset))
-    asm.br(X10)
+    asm.ldr(X9, M(X11, 0)) // x9 <- slot_table[index].fuh
+    asm.ldr(X10, M(X9, CodeAddrOffset)) // x10 <- fuh->codeAddr
+    asm.br(X10) // x11 survives for the wrapper
   }
 }

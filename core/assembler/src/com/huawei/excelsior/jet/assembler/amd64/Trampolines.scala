@@ -15,12 +15,9 @@ import com.huawei.excelsior.jet.assembler.{Label, Symbol}
 
 /** The trampolines of the AOT call path, emitted through [[Assembler]].
   *
-  * A slot starts out pointing at a stub. The stub hands the slot index to the
-  * universal trampoline in a scratch register and branches to it, and the
-  * trampoline jumps through the code address of the handle the slot holds.
-  * Both are a fixed number of bytes: a slot's stale target is replaced by a
-  * fixed stride the interpreter writes into, and by a branch the object writer
-  * resolves without knowing the slot.
+  * A slot starts out pointing at a stub, which hands the slot index to the
+  * universal trampoline in `rax`. Both are a fixed number of bytes, because a
+  * slot's stale target is replaced by a stride the interpreter writes into.
   */
 object Trampolines {
 
@@ -46,23 +43,14 @@ object Trampolines {
     assert(size == StubSize, s"trampoline stub is $size bytes, expected $StubSize")
   }
 
-  /** Emit the trampoline every stub of a unit branches to.
-    *
-    * It builds `&slot_table[index]` in three instructions. `lea` loads the
-    * table address, RIP-relative, so its displacement is an `OFFS32` addend.
-    * The index is scaled by `shl` rather than by the `lea` scale field, which
-    * encodes 1, 2, 4 and 8 only, and a slot is 16 bytes; the stub wrote `eax`,
-    * so the shift sees the index alone.
-    *
-    * The handle is then read from the slot and jumped through. `r11` still
-    * holds `&slot_table[index]` at the jump, which the self-healing wrapper
-    * writes back through.
-    */
+  /** Emit the trampoline every stub of a unit branches to. */
   def universal(asm: Assembler, slotTable: Symbol): Unit = {
-    asm.lea(R11, M(slotTable))
+    asm.lea(R11, M(slotTable)) // r11 <- &slot_table, RIP-relative
+    // A slot is 16 bytes and the `lea` scale field encodes 1, 2, 4 and 8 only.
+    // The stub wrote `eax`, so the shift sees the index alone.
     asm.shl(RAX, 4)
-    asm.add(R11, RAX)
-    asm.mov(RAX, M(R11))
-    asm.jmp(M(RAX, CodeAddrOffset))
+    asm.add(R11, RAX) // r11 <- &slot_table[index]
+    asm.mov(RAX, M(R11)) // rax <- slot_table[index].fuh
+    asm.jmp(M(RAX, CodeAddrOffset)) // jmp [rax + codeAddr]; r11 survives for the wrapper
   }
 }
