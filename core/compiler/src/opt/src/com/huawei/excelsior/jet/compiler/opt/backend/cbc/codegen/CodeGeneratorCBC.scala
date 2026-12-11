@@ -99,6 +99,12 @@ trait CodeGeneratorCBC
       livenessCollector.saveStackPtrs(segment, stackPtrsData(node).toSeq.map(normalizeRes))
     }
 
+    private def registerImplicitException(node: Node): Unit = {
+      assert(node.isInstanceOf[CanThrow])
+      addXSite(node)
+      saveGCState(node)
+    }
+
     private def genCmp(cmp: Cmp): Unit = {
       val cv = cmp.singleValueUse.asInstanceOf[CondVal]
       val op = branchOp(flagProducerProperties(cv.condition, cv.negated)._1, cmp.keyType)
@@ -137,7 +143,7 @@ trait CodeGeneratorCBC
     private def genDivisorCheck(x: DivisorCheck): Unit = {
       val IReg(r) = x.divisor
       asm.divisorCheck(r)
-      addXSite(x)
+      registerImplicitException(x)
     }
 
     private def genIDivRemOp(div: IDivRemOp): Unit = {
@@ -226,7 +232,7 @@ trait CodeGeneratorCBC
       op.kind match {
         case CheckedUnary.Kind.Neg => if (op.signed) asm.cneg(dst, src, width) else asm.cuneg(dst, src, width)
       }
-      addXSite(op)
+      registerImplicitException(op)
     }
 
     private def genCheckedOp(op: CheckedOp): Unit = {
@@ -255,7 +261,7 @@ trait CodeGeneratorCBC
             case CheckedOp.Kind.POW => assert(d != r); assert(op.signed); asm.cpow(d, l, r, op.width)
           }
       }
-      addXSite(op)
+      registerImplicitException(op)
     }
 
     private def genSaturatingOp(op: SaturatingOp): Unit = {
@@ -353,6 +359,7 @@ trait CodeGeneratorCBC
           asm.checkedConvert(convert.toAsm, convert.fromAsm, to, from)
         case _ => shouldNotReachHere(s"source or dest resource wasn't matched to any reg: (${convert.resource}, ${convert.arg.resource})")
       }
+      registerImplicitException(convert)
     }
 
     private def genNew(n: New): Unit = genNewImpl(n, n.allocType)

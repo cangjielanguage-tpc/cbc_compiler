@@ -225,6 +225,13 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
         case FREG => emptySet
       }
 
+    // DivisorCheck has no result. Reserve IR1 for the exception kind.
+    case _: DivisorCheck =>
+      file match {
+        case IREG => ir1Set
+        case FREG => emptySet
+      }
+
     case _ => super.volatileRegistersOnAnyExit(node, file)
 
   }) | extraVolatileRegistersOnAnyExit(node, file)
@@ -300,9 +307,9 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       resRegs(node)
 
     case _: InterfaceCastCBC | AnyInstanceOf(_, _) | _: MathIntrinsic | _: PowI | _: ArithCommutativeOp | _: Sub | _: LogicalBinaryOp |
-         _: FDiv | _: Shift | _: CondVal | _: SingletonObject | _: ReinterpretCast | _: ValueConvert | _: CheckedValueConvert |
+         _: FDiv | _: Shift | _: CondVal | _: SingletonObject | _: ReinterpretCast | _: ValueConvert |
          _: BitFieldExtract | _: ArrayLength | _: GetField | _: FieldChainRead | _: GetStatic | _: CatchCBC |
-         _: DepriveOperation | _: EnrichOperation | _: ExtractEnrichment | _: Neg | _: CheckedOp |
+         _: DepriveOperation | _: EnrichOperation | _: ExtractEnrichment | _: Neg |
          _: ArrayGet | _: FieldAddr | _: CheckCast | _: BitcodeDeferred.CheckCast |
          _: CFuncWrapperAddr | _: LoadMemory | _: MutFunc.Combine =>
       resRegs(node)
@@ -317,6 +324,9 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       tailRegSet // fixed register for call ref type info passing
 
     case _: (New | BitcodeDeferred.New | NewArray | NewArrayGeneric | BitcodeDeferred.NewArray | Evacuate | UniversalGeneric.CopyResultVST | SpawnClosure | NewGeneric) => ir1Set
+
+    // Implicit exception dispatch uses IR1 to pass the exception kind.
+    case _: (CheckedOp | CheckedUnary | CheckedValueConvert) => ir1Set
 
     case _ => super.resultResourcesSetImpl(node)
   }
