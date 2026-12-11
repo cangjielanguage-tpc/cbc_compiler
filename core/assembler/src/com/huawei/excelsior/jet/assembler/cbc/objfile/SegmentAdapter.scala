@@ -60,10 +60,10 @@ import scala.collection.mutable
   * target but not the addend. The adapter reads the value back out of the
   * bytes and zeroes them again, because RELA carries the addend out of band.
   *
-  * A symbol's own offset is part of what the linker adds, so it is subtracted
-  * from the baked value: leaving it in would count the offset twice. For a
-  * section relocation the offset is zero by definition, and the baked value is
-  * the addend as is.
+  * A symbol's own offset is part of what the linker adds, so it is left in the
+  * baked value: the relocation is against the symbol, so `S + A` counts it
+  * exactly once however the symbol is placed. For a section relocation the
+  * offset is zero by definition, and the baked value is the addend as is.
   */
 final class SegmentAdapter(arch: Arch) {
 

@@ -226,10 +226,9 @@ object CbcFileObjectWriter {
       * Zero at load, hence `.bss`. `slot_table` and `tramp_table` share
       * `func_count`, so the two always stay index-compatible.
       *
-      * `slot_table` comes first because [[AotSlot]] bakes the slot offset
-      * relative to the symbol, and the adapter subtracts the symbol's own
-      * offset from it. That subtraction is only correct while the symbol sits
-      * at offset zero.
+      * `slot_table` comes first for tidiness: [[AotSlot]] bakes the slot offset
+      * relative to the symbol, which the linker adds, so the table may sit
+      * anywhere in `.bss`.
       */
     private def writeBss(): BssSection = {
       val sizes = Seq(

@@ -94,11 +94,6 @@ the object carries no initialization data for these symbols.
 handle the runtime created for it, and the address a call site calls. `funcCount`
 is the number of distinct callees the machine code of this unit refers to.
 
-`slot_table` must start at offset zero of `.bss`. The call site encoding bakes in
-the slot offset relative to the `slot_table` symbol, and the writer subtracts
-the offset of that symbol itself, which is only correct while the symbol sits at
-zero.
-
 `gv_table` and `type_table` hold global variable and type references that
 machine code uses. Both are written at their real size and stay empty until
 those references are numbered.
@@ -251,17 +246,6 @@ adjusted at load time. Slot references inside `.text` are offsets relative to
 The only absolute address in the object is the `.init_array` entry, which the
 loader adjusts because it points at code. That is the whole load time cost of
 the unit.
-
-## Function ABI
-
-A body follows the C ABI of the platform:
-
-- up to four arguments, in `rdi`, `rsi`, `rdx`, `rcx` on x86_64 and `x0` to `x3`
-  on aarch64, floating point in `xmm0` to `xmm3` and `d0` to `d3`;
-- return value in `rax` or `xmm0`, `x0` or `d0`;
-- no structure return and no hidden argument;
-- callee saved registers are preserved, which the prologue and epilogue do;
-- the volatile set is free to clobber, which the call scheme relies on.
 
 Beyond the slot encoding a body assumes nothing about the tables.
 

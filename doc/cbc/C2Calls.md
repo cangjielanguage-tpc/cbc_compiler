@@ -142,8 +142,9 @@ after it is prepared, and preparation fills the handles of the call sites of
 that method. See [Preparation](#preparation).
 
 `r11` still holds `&slot_table[s]` and `rax` the handle at the jump, which is
-what [Self healing](#self-healing) patches through; the C2 call adapter and the
-body ignore both. On aarch64 the same two registers are `x11` and `x9`.
+what [C2 self-healing wrapper](#c2-self-healing-wrapper) patches through; the
+C2 call adapter and the body ignore both. On aarch64 the same two registers
+are `x11` and `x9`.
 
 ## Function handle
 
@@ -171,7 +172,7 @@ with one jump.
 | callee | before preparation | after preparation |
 | --- | --- | --- |
 | interpreted method | C2 call adapter | unchanged |
-| AOT method | C2 call adapter | `self_healing_wrapper` |
+| AOT method | C2 call adapter | `c2call_self_healing` |
 
 ## C2 call adapter
 
@@ -240,7 +241,7 @@ That is why no code between the call site and the callee tests anything, and why
 the universal trampoline has no slow path.
 
 For an interpreted method preparation fills `bytecode`. For an AOT method it
-writes the body address into `c2call` and `self_healing_wrapper` into
+writes the body address into `c2call` and `c2call_self_healing` into
 `codeAddr`.
 
 Failure is implicit. Preparation substitutes an error handle and stores it where
@@ -248,14 +249,14 @@ the caller reads the handle, whether that is a slot or an interpreter frame. The
 code around assumes that everything succeeded, continues with the substituted
 handle, and raises when it enters it.
 
-## Self healing
+## C2 self-healing wrapper
 
-Preparing an AOT method puts `self_healing_wrapper` into `codeAddr`, so the next
+Preparing an AOT method puts `c2call_self_healing` into `codeAddr`, so the next
 call through a slot enters the wrapper instead of the C2 call adapter. The
 wrapper runs once per call site and then removes itself:
 
 ```
-self_healing_wrapper:            // rax = fuh, r11 = &slot_table[s]
+c2call_self_healing:             // rax = fuh, r11 = &slot_table[s]
   mov  r10, [rax + FUNCTION_HANDLE_C2CALL_OFFSET]   // r10 = body
   mov  [r11 + 8], r10            // slot_table[s].target = body
   jmp  r10
@@ -279,7 +280,7 @@ sequenceDiagram
     participant T as stub and trampoline
     participant H as fuh
     participant A as C2 call adapter
-    participant W as self healing wrapper
+    participant W as C2 self-healing wrapper
     participant B as AOT body
 
     C->>S: call, first time

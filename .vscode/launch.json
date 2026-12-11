@@ -1,0 +1,30 @@
+{
+  "version": "0.2.0",
+  "inputs": [
+    {
+      "id": "cwd",
+      "type": "promptString",
+      "description": "Debuggee working directory",
+      "default": "/home/liontiger/work/tmp/3"
+    },
+    {
+      "id": "args",
+      "type": "promptString",
+      "description": "Program arguments (single string)",
+      "default": "default.chir"
+    }
+  ],
+  "configurations": [
+    {
+      "type": "scala",
+      "request": "launch",
+      "name": "cbc compiler (AOTStarter)",
+      "metals": {
+        "mainClass": "com.huawei.excelsior.jet.compiler.starter.AOTStarter",
+        "buildTarget": "starterAOT",
+        "cwd": "${input:cwd}",
+        "args": ["${input:args}"]
+      }
+    }
+  ]
+}
