@@ -27,9 +27,9 @@ import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSecti
   * The unit is identified by the fingerprint it declares in the `.cbc`
   * header, which the runtime matches the loaded file by.
   *
-  * Prototype 0 writes the tables at their real size, filled as far as
+  * The tables are written at their real size, filled as far as
   * [[AotUnitRefs]] knows them: direct calls are numbered, the remaining tables
-  * have no references yet and are empty. The descriptor is written for real, so
+  * have no references yet and are empty. The descriptor is written in full, so
   * the layout is exercised from the first object rather than from the first
   * table.
   */

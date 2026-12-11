@@ -1,5 +1,3 @@
-; machine code calls a foreign function by name. Foreign calls are
-; the one thing in a machine-code body the linker resolves, not the engine.
 @main_type "default"
 
 @method_ref default_nativeOnly = default@ref nativeOnly(I64)I64

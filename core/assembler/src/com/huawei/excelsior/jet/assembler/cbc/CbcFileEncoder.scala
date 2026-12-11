@@ -925,10 +925,8 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
       output.putW8(MethodTag.AotCode.tag)
       output.putULEB(aot.map(_.defIndex).getOrElse(0))
       writeAotRefs(output, aot.map(_.funcs).getOrElse(IndexedSeq.empty))
-      // TODO(S5): globals
-      writeAotRefs(output, IndexedSeq.empty)
-      // TODO(S4): types
-      writeAotRefs(output, IndexedSeq.empty)
+      writeAotRefs(output, IndexedSeq.empty) // TODO: globals
+      writeAotRefs(output, IndexedSeq.empty) // TODO: types
     }
     output.putW8(MethodTag.Nothing.tag)
   }

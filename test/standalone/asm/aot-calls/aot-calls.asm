@@ -1,5 +1,3 @@
-; machine code calls back into the unit. A machine-code body has
-; no bytecode, so it reaches its callees through the unit's function table.
 @main_type "default"
 
 @method_ref default_nativeOnly = default@ref nativeOnly(I64)I64

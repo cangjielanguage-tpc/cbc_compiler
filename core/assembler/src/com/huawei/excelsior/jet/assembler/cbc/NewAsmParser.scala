@@ -1669,9 +1669,6 @@ private object InstructionParser {
   * The registry is separate because the two parsers drive different assemblers:
   * this one emits real machine code through [[MachineEmitter]], the other CBC
   * bytecode. Keeping them apart is what lets the CBC path stay untouched.
-  *
-  * Prototype 0 supports return only; anything else is a clear error rather than
-  * a silent no-op.
   */
 private object MachineInstructionParser {
   private case class Instruction(routine: (MachineEmitter, ArgStream) => Unit)
@@ -1685,7 +1682,7 @@ private object MachineInstructionParser {
     case _ => onError()
   }
 
-  // Prototype 0: only return and the moves a body needs to produce a value.
+  // Only return and the moves a body needs to produce a value.
   instr("ret.64")  { (e, s) => e.ret(s.ireg) }
   instr("ret.ref") { (e, s) => e.ret(s.ireg) }
 

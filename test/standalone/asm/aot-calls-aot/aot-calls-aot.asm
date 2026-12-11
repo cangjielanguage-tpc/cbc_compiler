@@ -1,5 +1,3 @@
-; one machine-code body calls another. Both live in the same unit,
-; so one pass over the unit's tables wires the call.
 @main_type "default"
 
 @method_ref default_nativeOuter = default@ref nativeOuter(I64)I64
