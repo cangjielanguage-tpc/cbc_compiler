@@ -447,7 +447,7 @@ class Assembler extends AsmEmitter.WithLiterals {
   ////////////////////////////////////////////////////////////////////////////////
   // AOT support
 
-  /** Load a `slot_table` entry into `ip1`, so that `blr ip1` reaches it. */
+  // `ldr ip1, [slot_table + 16*s + 8]`; the caller then does `blr ip1`.
   def fuhSlot(target: Symbol): FuhSlot = {
     val fixup = new Fixups.FuhSlot(target)
     addFixup(fixup)
