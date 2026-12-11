@@ -111,30 +111,15 @@ private[cbc] trait MachineEmitter {
     */
   final def callForeign(linkageName: String, args: Seq[IR]): Unit = {
     moveArgs(args)
-    call(foreignSymbol(linkageName))
+    call(new ForeignSymbol(linkageName))
     takeResults()
   }
-
-  /** Every foreign function the emitted code calls, in emission order.
-    *
-    * The object writer needs them to bind each reference to a named global
-    * symbol; the assembler only sees their identity.
-    */
-  final def foreignSymbols: IndexedSeq[ForeignSymbol] = foreignRefs.toIndexedSeq
 
   /** Call through the `slot_table` entry of `target`. */
   protected def callSlot(target: Symbol): Unit
 
   /** Move the value of physical register `src` to `dst`. */
   protected def move(dst: Reg, src: Reg): Unit
-
-  private val foreignRefs = mutable.ArrayBuffer.empty[ForeignSymbol]
-
-  private def foreignSymbol(linkageName: String): ForeignSymbol = {
-    val symbol = new ForeignSymbol(linkageName)
-    foreignRefs += symbol
-    symbol
-  }
 
   /** The physical home of a CBC register.
     *

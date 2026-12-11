@@ -81,7 +81,7 @@ object AsmParser {
     // one orchestrator: the object is an addition to the `.cbc`, not a
     // replacement, and folding them together is a later cleanup.
     if (hasAotMethods(cbcFile)) {
-      val objectFile = AotObjectWriter.write(unitRefs, parser.foreignSymbols, TARGET_CPU_ARCH)
+      val objectFile = AotObjectWriter.write(unitRefs, TARGET_CPU_ARCH)
       Using.resource(DataOutput.fromFile(constructObjectPath(inputPath.toString))) { out =>
         Elf64Writer.writeTo(objectFile, out)
       }

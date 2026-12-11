@@ -25,8 +25,9 @@ import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Arm64Relocation, Elf64
   * `docs/design/aot-codegen.md`.
   *
   * Nothing here knows about the `.cbc` format: the writer is handed the unit's
-  * references, the bodies, and the foreign names the bodies call, and knows the
-  * layout the runtime expects.
+  * references and the bodies, and picks the foreign names out of the fixups of
+  * the bodies as it translates them. What it knows on its own is the layout the
+  * runtime expects.
   *
   * The tables are written at their real size, filled as far as
   * [[AotUnitRefs]] knows them: direct calls are numbered, the remaining tables
@@ -88,12 +89,9 @@ object AotObjectWriter {
   private val DescriptorSymbol = "cbc_desc"
   private val LinkSymbol = "cbc_link"
 
-  def write(refs: AotUnitRefs, foreignSymbols: IndexedSeq[ForeignSymbol], arch: Arch): ObjectFile =
-    new UnitWriter(arch, refs, foreignSymbols).write()
+  def write(refs: AotUnitRefs, arch: Arch): ObjectFile = new UnitWriter(arch, refs).write()
 
-  private final class UnitWriter(arch: Arch,
-                                 refs: AotUnitRefs,
-                                 foreignSymbols: IndexedSeq[ForeignSymbol]) {
+  private final class UnitWriter(arch: Arch, refs: AotUnitRefs) {
 
     private val file = new ObjectFile(arch)
     private val adapter = new SegmentAdapter(arch)
@@ -136,9 +134,13 @@ object AotObjectWriter {
       * Every call site carries its own reference, since a call is emitted
       * before the file is complete; the references to one name are collapsed
       * here, into the single symbol the linker will resolve.
+      *
+      * The targets come from the adapter, which sees them as relocation
+      * targets. That misses the foreign functions a CBC body calls, since those
+      * live in the `.cbc` rather than in the object; TODO: collect them too.
       */
     private def bindForeignSymbols(): Unit = {
-      for ((name, refs) <- foreignSymbols.groupBy(_.linkageName)) {
+      for ((name, refs) <- adapter.foreignSymbols.groupBy(_.linkageName)) {
         val symbol = file.symbol(name, Binding.Global, SymbolType.Func)
         for (ref <- refs) {
           adapter.bind(ref, symbol)

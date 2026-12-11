@@ -44,7 +44,7 @@ import xscala.util.UInt
 import java.nio.file.{Files, Paths}
 import com.huawei.excelsior.jet.assembler.cbc.NewAsmParser
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder
-import com.huawei.excelsior.jet.assembler.objfile.{AotObjectWriter, AotUnitRefs, ForeignSymbol}
+import com.huawei.excelsior.jet.assembler.objfile.{AotObjectWriter, AotUnitRefs}
 import com.huawei.excelsior.objfile.elf.Elf64Writer
 
 import scala.collection.mutable
@@ -230,16 +230,6 @@ object CangjieMain {
     }
   }
 
-  /** Foreign functions the machine-code bodies call, in the order the `.asm`
-    * files that declare them were parsed. The object writer binds them at the
-    * end, so they have to survive past the parser that collected them.
-    *
-    * TODO: this should collect every foreign symbol of the unit, those reached
-    * from CBC functions too, and the compiler path has to report its own
-    * symbols rather than relying on the new asm parser.
-    */
-  private val foreignSymbols = mutable.ArrayBuffer.empty[ForeignSymbol]
-
   private def parsingStage(builder: CbcFileFormat.Builder, p: CangjieProject): Unit = {
 
     xiEnv.info.print("\\n------------------------  Parsing Stage  ---------------------------------------\\n\\n")
@@ -271,7 +261,6 @@ object CangjieMain {
           if (!parser.parse()) {
             shouldNotReachHere(s"Failed to parse: $name")
           }
-          foreignSymbols ++= parser.foreignSymbols
         } else {
           shouldNotReachHere(s"Unknown input file format: ${src.getName}")
         }
@@ -510,7 +499,7 @@ object CangjieMain {
   private def writeObjectFile(unitRefs: AotUnitRefs): Unit = {
     val cbcPath = getOutputCbcPath
     val name = cbcPath.name.stripSuffix(".cbc")
-    val objectFile = AotObjectWriter.write(unitRefs, foreignSymbols.toIndexedSeq, Environment.TARGET_CPU_ARCH)
+    val objectFile = AotObjectWriter.write(unitRefs, Environment.TARGET_CPU_ARCH)
     Using.resource(DataOutput.fromFile(Path(name + ".o").toString)) { out =>
       Elf64Writer.writeTo(objectFile, out)
     }

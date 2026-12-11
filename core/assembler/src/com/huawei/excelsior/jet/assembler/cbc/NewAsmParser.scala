@@ -26,7 +26,6 @@ import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler.{LoadAccessKind, S
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessAnalyzer
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Assembler
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Assembler.FloatMathOperaions
-import com.huawei.excelsior.jet.assembler.objfile.ForeignSymbol
 import com.huawei.excelsior.jet.assembler.{AsmType, Label, Segment, Width}
 import com.huawei.excelsior.jet.codeemitter.BranchOp
 import com.huawei.excelsior.jet.util.ScalaCollections
@@ -48,13 +47,6 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
   private val fieldRefs = mutable.LinkedHashMap.empty[String, FieldReference]
   private val methodRefs = mutable.LinkedHashMap.empty[String, MethodReference]
   private val aotDatas = mutable.LinkedHashMap.empty[String, AotData]
-
-  // Foreign calls live only in the machine code, so they are collected while
-  // parsing and handed to the object writer afterwards.
-  private val foreignRefs = mutable.ArrayBuffer.empty[ForeignSymbol]
-
-  /** Every foreign function the machine-code bodies call, in emission order. */
-  def foreignSymbols: IndexedSeq[ForeignSymbol] = foreignRefs.toIndexedSeq
 
   private var lineNumber: Int = 0
 
@@ -905,7 +897,6 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
           Continue
         case Kw(KeywordKind.End) =>
           builder.setAotSegment(segment)
-          foreignRefs ++= emitter.foreignSymbols
           End
         case t: Eol =>
           Continue // empty line

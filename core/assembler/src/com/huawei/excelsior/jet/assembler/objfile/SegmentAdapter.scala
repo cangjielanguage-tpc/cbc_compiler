@@ -79,6 +79,10 @@ final class SegmentAdapter(arch: Arch) {
   private val pending = mutable.ArrayBuffer.empty[(Section, Resolved)]
   private var finished = false
 
+  // Callees outside the unit: the fixups carry them, so they are collected
+  // here rather than tracked while the code is emitted.
+  private val foreignTargets = mutable.ArrayBuffer.empty[ForeignSymbol]
+
   /** Makes `symbol` the translation of `asmSymbol` for relocation targets.
     *
     * The caller stays responsible for defining `symbol` in a section and for
@@ -89,6 +93,14 @@ final class SegmentAdapter(arch: Arch) {
     assert(!finished, "bind after finish")
     boundSymbols.put(asmSymbol, symbol)
   }
+
+  /** Every foreign target the added segments name, in the order the fixups
+    * carry them.
+    *
+    * One call site contributes one entry, so the same name appears once per
+    * call. Binding them is the caller's job: the adapter names no symbol.
+    */
+  def foreignSymbols: IndexedSeq[ForeignSymbol] = foreignTargets.toIndexedSeq
 
   /** Appends `segment`'s content to `file` as a new section and records its
     * relocations.
@@ -152,6 +164,10 @@ final class SegmentAdapter(arch: Arch) {
 
     val result = for ((position, kind, target) <- sent) yield {
       val mapped = mapKind(segment, kind, position)
+      target match {
+        case foreign: ForeignSymbol => foreignTargets += foreign
+        case _                      => ()
+      }
       Resolved(position, mapped, readAddend(segment, kind, position), target)
     }
     result.toIndexedSeq
