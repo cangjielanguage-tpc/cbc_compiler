@@ -99,55 +99,6 @@ object CHIRBuilder {
     // Fill symlevel type fields
     // -----------------------------------------------
 
-    /**
-      *`std.sync.AtomicOptionReference<T> where T <: Object` keeps payload
-      * in a private `value: Option<T>` field. Atomic operations operate with raw 8-byte
-      * word values only, not compound records.
-      * Therefore `value` must have the collapsed representation (the one `Option<Object>` has):
-      *    - None is null
-      *    - Some(v) is v itself
-      *
-      * But, according to ABI rules, in generic methods `Option<T>` is represented as a carrier
-      * (heap allocated `Option` record) with payload inside (`value: T`). No metainformation
-      * (`T` is `Object`, hence the option is collapsible) is available.
-      *
-      * Stdlib `compareAndSwap` manually erases/converts the types to achieve the ABI match:
-      *
-      * {{{
-      *   public func compareAndSwap(old: Option<T>, new: Option<T>): Bool {
-      *     return compareAndSwap<AtomicOptionReference<T>, Option<Object>>(
-      *       this,
-      *       match (old) {                            // unwrap carrier (`old`) to get payload (`v`)
-      *         case Some(v) => Option<Object>.Some(v) // create Option<Object> that has collapsed representation, v as 8-byte reference
-      *         case _ => Option<Object>.None          // basically, null
-      *       },
-      *       match (new) {
-      *         case Some(v) => Option<Object>.Some(v)
-      *         case _ => Option<Object>.None
-      *       },
-      *       DefaultMemoryOrder, DefaultMemoryOrder)
-      *   }
-      * }}}
-      *
-      * Stdlib does not have similar support for generic `swap/load/store` at the source level, so
-      * we have to do this manually:
-      *    - retype `value: Option<T>` to `value: Option<Object>` in `AtomicOptionReference<T>`
-      *      (`CHIRBuilder.retypeAtomicOptionPayloadField`), so the atomic field access signatures are transformed:
-      * {{{
-      *   // before: atomic.store val, [this, fieldId(AtomicOptionReference<T>.value : Option<T>)]
-      *   // after:  atomic.store val, [this, fieldId(AtomicOptionReference<Object>.value : Option<Object>)]
-      * }}}
-      *    - unwrap carrier (generic carrier -> Object payload, `CHIRParser.unwrapAtomicPayload`)
-      *    - materialize carrier (Object payload -> generic carrier, `CHIRParser.wrapAtomicToGenericCarrier`)
-      */
-    def retypeAtomicOptionPayloadField(d: CHIR.CustomTypeDef, sig: SignatureType): SignatureType = sig match {
-      case sig: SignatureType.OptionLikeEnum if sig.someType.isTypeVariable
-          && resolver.symName(d) == ReferenceType.cangjieStdSyncAtomicOptionReferenceSig.name =>
-        val objSig = ReferenceType.cangjieStdCoreObjectSig
-        SignatureType.OptionLikeEnum(sig.name, Seq(objSig), objSig)
-      case _ => sig
-    }
-
     def fillFields(symType: SymClassType, d: CHIR.CustomTypeDef): Unit = {
       // TODO: do better
       if (SignatureType.fromSymType(symType).isCangjieLambda) {
@@ -161,7 +112,7 @@ object CHIRBuilder {
 
       for (v <- d.instanceVars) {
         val name = v.name
-        val sig = retypeAtomicOptionPayloadField(d, resolver.typeSig(v.tpe))
+        val sig = resolver.typeSig(v.tpe)
         val modifiers = resolver.symModifiers(v)
         val linkageName = resolver.linkageName(v)
         val sym = builder.addField(symType, name, sig, linkageName, modifiers.value)
@@ -180,6 +131,40 @@ object CHIRBuilder {
         if (symType.isCHIRDef) {
           builder.markAsCHIRDef(sym, v.id.toInt, overwrite = false)
         }
+      }
+    }
+
+    /** AtomicOptionReference has following definition:
+      *
+      * {{{
+      *   public class AtomicOptionReference<T> where T <: Object {
+      *     private var value: Option<T> = None
+      *     ...
+      *   }
+      * }}}
+      *
+      * The value of this atomic reference is guaranteed to be null or traceable reference,
+      * which is also required for correct implementation of atomic operations defined in it.
+      *
+      * So we have to explicitly erase Option<T> to Option<Object> for it single field here.
+      */
+    def fillAtomicOptionReferenceFields(symType: SymClassType, d: CHIR.CustomTypeDef): Unit = {
+      assert(d.staticVars.isEmpty)
+
+      val Seq(v) = d.instanceVars
+
+      (resolver.typeSig(v.tpe): @unchecked) match {
+        case sig: SignatureType.OptionLikeEnum if sig.someType.isTypeVariable =>
+          val objSig = ReferenceType.cangjieStdCoreObjectSig
+          val erasedSig = SignatureType.OptionLikeEnum(sig.name, Seq(objSig), objSig)
+
+          val name = v.name
+          val modifiers = resolver.symModifiers(v)
+          val linkageName = resolver.linkageName(v)
+          val sym = builder.addField(symType, name, erasedSig, linkageName, modifiers.value)
+          if (symType.isCHIRDef) {
+            builder.markAsCHIRDef(sym, NO_LLVM_INDEX, overwrite = false)
+          }
       }
     }
 
@@ -220,7 +205,11 @@ object CHIRBuilder {
               }
             }
           }
-          fillFields(symType, d)
+          if (resolver.typeSig(d.tpe) == ReferenceType.cangjieStdSyncAtomicOptionReferenceSig) {
+            fillAtomicOptionReferenceFields(symType, d)
+          } else {
+            fillFields(symType, d)
+          }
 
         case d: CHIR.EnumDef =>
           val imported = resolver.isImported(d)
