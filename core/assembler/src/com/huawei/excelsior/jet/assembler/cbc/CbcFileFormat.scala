@@ -9,8 +9,10 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.CodeHelpers.shouldNotCallThis
+import com.huawei.excelsior.jet.assembler.objfile.{AotUnitRefs, TableSymbol}
 import com.huawei.excelsior.jet.assembler.{Segment, Symbol}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
+import com.huawei.excelsior.jet.assembler.fixups.FuhSlot
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder.Index
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.TypeEnumKind.NotEnum
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector
@@ -256,7 +258,54 @@ object CbcFileFormat {
                      aotDeps: Option[String],
                      foreignLibs: Option[String],
                      types: Seq[Type],
-                     extensions: Seq[Extension])
+                     extensions: Seq[Extension]) {
+
+    /** The reference tables of the unit's machine code.
+      *
+      * A machine-code method names its callees by `slot_table` index, but the
+      * indices are minted here rather than at parse time: which references
+      * exist is only known once the whole file is built. This pass therefore
+      * runs between `build()` and the writing of either artifact, assigns
+      * every [[com.huawei.excelsior.jet.assembler.fixups.FuhSlot]] its index as
+      * a side effect, and reports the resulting lists to both writers.
+      *
+      * The numbering is per table, per unit, and is independent of the `.cbc`
+      * reference pools: an index is minted on a reference's first use, walking
+      * methods in definition order and fixups in position order. `slot_table`
+      * and `tramp_table` share the index, so a single count describes both and
+      * the call site and the stub can never disagree on which slot they mean.
+      */
+    def aotUnitRefs: AotUnitRefs = {
+      // The symbols the machine code reaches the tables through. Their identity
+      // is all the assembler sees; the writer binds them to the object-file
+      // symbols.
+      val slotTable = new TableSymbol("slot_table")
+      val trampTable = new TableSymbol("tramp_table")
+      val funcs = mutable.LinkedHashMap.empty[Symbol, Int]
+
+      val methods = aotMethods.zipWithIndex.map { (method, defIndex) =>
+        val entries = method.aotCode.get.segment.getFixups.collect { case slot: FuhSlot => slot }.map { slot =>
+          val index = funcs.getOrElseUpdate(slot.target, funcs.size)
+          slot.assign(slotTable, index)
+          AotUnitRefs.Entry(slot.target, index)
+        }
+        AotUnitRefs.MethodRefs(defIndex, method.aotCode.get.segment, entries.distinct.toIndexedSeq)
+      }
+
+      AotUnitRefs(fingerprint.getOrElse(""), slotTable, trampTable, methods, funcs.size)
+    }
+
+    /** Every machine-code method of the unit, in definition order.
+      *
+      * Types come before extensions because that is the order the `.cbc`
+      * serialises them, so `def_table` stays cross-checkable against that file.
+      */
+    private def aotMethods: IndexedSeq[Method] = {
+      val fromTypes = types.flatMap(_.methods)
+      val fromExtensions = extensions.flatMap(_.methods)
+      (fromTypes ++ fromExtensions).filter(_.aotCode.isDefined).toIndexedSeq
+    }
+  }
 
   sealed trait Named {
     def name: String

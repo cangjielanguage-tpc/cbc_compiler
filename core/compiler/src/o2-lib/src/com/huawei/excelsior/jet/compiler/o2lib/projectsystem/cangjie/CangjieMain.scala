@@ -43,7 +43,8 @@ import xscala.io.{DataInput, DataOutput, Path}
 import xscala.util.UInt
 import java.nio.file.{Files, Paths}
 import com.huawei.excelsior.jet.assembler.cbc.NewAsmParser
-import com.huawei.excelsior.jet.assembler.cbc.{AotUnitRefs, CbcFileEncoder, ForeignSymbol}
+import com.huawei.excelsior.jet.assembler.cbc.{CbcFileEncoder, ForeignSymbol}
+import com.huawei.excelsior.jet.assembler.objfile.AotUnitRefs
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileObjectWriter
 import com.huawei.excelsior.objfile.elf.Elf64Writer
 
@@ -493,7 +494,7 @@ object CangjieMain {
     * to both writers.
     */
   private def writeCbcFile(file: CbcFileFormat.CbcFile): Unit = {
-    val unitRefs = AotUnitRefs.collect(file)
+    val unitRefs = file.aotUnitRefs
     Using.resource(DataOutput.from(getOutputCbcPath)) { out =>
       val encoder = CbcFileEncoder(file, unitRefs)
       encoder.generate(out)

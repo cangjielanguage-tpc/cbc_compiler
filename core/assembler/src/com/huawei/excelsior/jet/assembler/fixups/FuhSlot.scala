@@ -15,7 +15,7 @@ import com.huawei.excelsior.jet.assembler.Symbol
   * Machine code reaches another method by calling through the unit's slot
   * table, so the call site needs the slot index of the callee. That index does
   * not exist while the body is being parsed: it is minted by
-  * [[com.huawei.excelsior.jet.assembler.cbc.AotUnitRefs]] once the whole file
+  * [[com.huawei.excelsior.jet.assembler.objfile.AotUnitRefs]] once the whole file
   * is known, from the order in which references first appear. Hence the
   * two-phase protocol -- the fixup is emitted with no slot and [[assign]] fills
   * it in before resolution.
@@ -27,7 +27,7 @@ abstract class FuhSlot(_size: Int, val target: Symbol) extends FixedSizeFixup(_s
   private var slotIndex = -1
   private var slotTable: Symbol = null
 
-  /** Points this slot at `slot` of `table`. Called once, by [[com.huawei.excelsior.jet.assembler.cbc.AotUnitRefs]]. */
+  /** Points this slot at `slot` of `table`. Called once, by [[com.huawei.excelsior.jet.assembler.objfile.AotUnitRefs]]. */
   def assign(table: Symbol, slot: Int): Unit = {
     assert(slotIndex < 0, "AOT slot assigned twice")
     slotIndex = slot

@@ -70,7 +70,7 @@ object AsmParser {
     // Both artifacts describe the same unit and share the numbering of its
     // reference tables, so the numbering is collected once, from the built
     // file, and handed to both writers.
-    val unitRefs = AotUnitRefs.collect(cbcFile)
+    val unitRefs = cbcFile.aotUnitRefs
 
     Using.resource(DataOutput.fromFile(constructOutputPath(inputPath.toString))) { out =>
       CbcFileEncoder.gen(cbcFile, unitRefs, out)

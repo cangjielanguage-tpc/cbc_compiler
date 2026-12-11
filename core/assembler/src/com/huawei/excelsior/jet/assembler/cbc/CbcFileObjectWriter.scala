@@ -10,7 +10,7 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
-import com.huawei.excelsior.jet.assembler.objfile.SegmentAdapter
+import com.huawei.excelsior.jet.assembler.objfile.{AotUnitRefs, SegmentAdapter}
 import com.huawei.excelsior.jet.assembler.{Segment, Symbol as AsmSymbol}
 import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Arm64Relocation, Elf64Relocation}
 import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSection, ObjectFile, SectionKind, Symbol, SymbolType}
@@ -96,7 +96,7 @@ object CbcFileObjectWriter {
 
     private val file = new ObjectFile(arch)
     private val adapter = new SegmentAdapter(arch)
-    private val methods = refs.methods.map(_.method)
+    private val methods = refs.methods.map(_.code)
     private val defCount = methods.length
 
     // Only direct calls are numbered so far; the remaining tables have no
@@ -164,7 +164,7 @@ object CbcFileObjectWriter {
       val labels = methods.map { method =>
         asm.alignCode(CodeAlignment)
         val label = asm.newBoundLabel
-        asm.appendCode(method.aotCode.get.segment)
+        asm.appendCode(method)
         label
       }
 

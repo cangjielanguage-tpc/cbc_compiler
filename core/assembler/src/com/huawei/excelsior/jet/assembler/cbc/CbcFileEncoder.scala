@@ -8,10 +8,12 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
+import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
 import com.huawei.excelsior.jet.assembler.{Segment, Symbol}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder.{FILE_VERSION, Index, Offset}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.TypeEnumKind.{NotEnum, Option0, Option1, Primitive, Union}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, *}
+import com.huawei.excelsior.jet.assembler.objfile.AotUnitRefs
 import com.huawei.excelsior.jet.assembler.cbc.FieldTag.{SlebConst, U64Const, UlebConst}
 import com.huawei.excelsior.jet.assembler.cbc.Utils.writeSequence
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector
@@ -45,8 +47,10 @@ object CbcFileEncoder {
     generator
   }
 
-  private def defaultSymbolAdapter(s: Symbol): BytecodeReferenceSymbol =
-    s.asInstanceOf[BytecodeReferenceSymbol]
+  private[cbc] def methodReference(symbol: Symbol): MethodReference = symbol match {
+    case BytecodeReferenceSymbol(reference: MethodReference) => reference
+    case other => shouldNotReachHere(other)
+  }
 }
 
 class Statistics {
@@ -921,7 +925,7 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
       // The body and the reference lists are both object-side, so the method
       // definition only points at them. A machine-code method has no `.cbc`
       // body, so this is also where its references enter the pool.
-      val aot = unitRefs.of(data)
+      val aot = data.aotCode.flatMap(code => unitRefs.of(code.segment))
       output.putW8(MethodTag.AotCode.tag)
       output.putULEB(aot.map(_.defIndex).getOrElse(0))
       writeAotRefs(output, aot.map(_.funcs).getOrElse(IndexedSeq.empty))
@@ -934,7 +938,7 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
   private def writeAotRefs(output: DataOutput, refs: IndexedSeq[AotUnitRefs.Entry]): Unit = {
     output.putULEB(refs.length)
     for (entry <- refs) {
-      output.putULEB(methodRefs.add(entry.reference))
+      output.putULEB(methodRefs.add(CbcFileEncoder.methodReference(entry.reference)))
       output.putULEB(entry.index)
     }
   }
