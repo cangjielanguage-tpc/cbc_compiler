@@ -287,6 +287,7 @@ object ReferenceTypes {
     lazy val cangjieStdCoreObject = ClassType(cangjieStdCoreObjectSig)
     lazy val cangjieStdCoreStackTraceDataSig = SignatureType.Record("std.core:StackTraceData")
     lazy val cangjieStdCoreStackTraceData = ClassType(cangjieStdCoreStackTraceDataSig)
+    lazy val cangjieStdSyncAtomicOptionReferenceSig = SignatureType.InstantiatedReference("std.sync:AtomicOptionReference", Seq(SignatureType.ClassTypeVariable(0)))
 
     object LanguageRoot {
       def unapply(t: ClassType): Option[Language] = {
