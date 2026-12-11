@@ -9,7 +9,7 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BytecodeReferenceSymbol, MethodReference}
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 import com.huawei.excelsior.jet.assembler.{AsmEmitter, Label, Segment, Symbol}
 
@@ -116,7 +116,7 @@ private[cbc] trait MachineEmitter {
     */
   final def callDirect(target: MethodReference, args: Seq[IR]): Unit = {
     moveArgs(args)
-    callSlot(target)
+    callSlot(BytecodeReferenceSymbol(target))
     takeResults()
   }
 
@@ -140,7 +140,7 @@ private[cbc] trait MachineEmitter {
   final def foreignSymbols: IndexedSeq[ForeignSymbol] = foreignRefs.toIndexedSeq
 
   /** Call through the `slot_table` entry of `target`. */
-  protected def callSlot(target: MethodReference): Unit
+  protected def callSlot(target: Symbol): Unit
 
   /** Move the value of physical register `src` to `dst`. */
   protected def move(dst: Reg, src: Reg): Unit

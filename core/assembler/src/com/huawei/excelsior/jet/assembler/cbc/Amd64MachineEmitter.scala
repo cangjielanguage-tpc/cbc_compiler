@@ -13,7 +13,6 @@ import com.huawei.excelsior.jet.assembler.Symbol
 import com.huawei.excelsior.jet.assembler.amd64.GPR
 import com.huawei.excelsior.jet.assembler.amd64.GPR.{RBP, RSP}
 import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler}
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 
 /** amd64 implementation of [[MachineEmitter]].
@@ -61,7 +60,7 @@ private final class Amd64MachineEmitter extends MachineEmitter {
   /** The slot load and the call are one instruction: the call reads
     * `slot_table[s].target` and calls it directly.
     */
-  override def callSlot(target: MethodReference): Unit = gen.aotSlot(target)
+  override def callSlot(target: Symbol): Unit = gen.fuhSlot(target)
 
   override protected def move(dst: GPR, src: GPR): Unit = gen.mov(dst, src)
 }

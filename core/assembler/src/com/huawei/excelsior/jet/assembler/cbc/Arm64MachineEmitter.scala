@@ -15,7 +15,6 @@ import com.huawei.excelsior.jet.assembler.arm64.Arg.M
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP1, LR, SP, X29}
 import com.huawei.excelsior.jet.assembler.arm64.MemAddrMode.{POST_IDX, PRE_IDX}
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 
 /** arm64 implementation of [[MachineEmitter]].
@@ -67,8 +66,8 @@ private final class Arm64MachineEmitter extends MachineEmitter {
   /** The slot load leaves the callee in `ip1`, which `blr` then reaches;
     * aarch64 has no indirect call through memory.
     */
-  override def callSlot(target: MethodReference): Unit = {
-    gen.aotSlot(target)
+  override def callSlot(target: Symbol): Unit = {
+    gen.fuhSlot(target)
     gen.blr(IP1)
   }
 

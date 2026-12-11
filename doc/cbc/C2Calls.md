@@ -56,7 +56,7 @@ slot offset as an unsigned immediate scaled by 8, so it reaches 32 kB past
 `x16` is `IP0`, the intra procedure call scratch register. `x9` and `x11` are
 mutual scratch registers used by the trampoline below.
 
-The two encodings live in `AotSlotAmd64` and `AotSlotArm64`.
+The two encodings live in `Fixups.FuhSlot` of `amd64` and of `arm64`.
 
 ## Slot
 

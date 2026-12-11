@@ -226,7 +226,7 @@ object CbcFileObjectWriter {
       * Zero at load, hence `.bss`. `slot_table` and `tramp_table` share
       * `func_count`, so the two always stay index-compatible.
       *
-      * `slot_table` comes first for tidiness: [[AotSlot]] bakes the slot offset
+      * `slot_table` comes first for tidiness: [[com.huawei.excelsior.jet.assembler.fixups.FuhSlot FuhSlot]] bakes the slot offset
       * relative to the symbol, which the linker adds, so the table may sit
       * anywhere in `.bss`.
       */

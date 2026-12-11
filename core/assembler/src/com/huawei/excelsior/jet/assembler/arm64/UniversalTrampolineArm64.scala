@@ -24,7 +24,7 @@ import com.huawei.excelsior.jet.assembler.fixups.RelocationKind.{ARM64_ADD_IMM_L
   * `x9`, in six instructions.
   *
   * `adrp`/`add` build `&slot_table[index]` -- the same symbol addressing `adr`
-  * uses for an external symbol, for the reason given in [[AotSlotArm64]]. The
+  * uses for an external symbol, for the reason given in [[Fixups.FuhSlot]]. The
   * scaled add applies the 16-byte slot stride, because a load's scaled
   * immediate caps at 32760 and a table of more than 2047 slots would overflow
   * it; `9` is zero extended, so the shift is exact.

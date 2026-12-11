@@ -6,29 +6,28 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.jet.assembler.cbc
+package com.huawei.excelsior.jet.assembler.fixups
 
 import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.MethodReference
-import com.huawei.excelsior.jet.assembler.fixups.FixedSizeFixup
 
 /** A call through a `slot_table` entry.
   *
   * Machine code reaches another method by calling through the unit's slot
-  * table, so the instruction needs the slot index of the callee. That index
-  * does not exist while the body is being parsed: it is minted by
-  * [[AotUnitRefs]] once the whole file is known, from the order in which
-  * references first appear. Hence the two-phase protocol -- the fixup is
-  * emitted with no slot and [[assign]] fills it in before resolution.
+  * table, so the call site needs the slot index of the callee. That index does
+  * not exist while the body is being parsed: it is minted by
+  * [[com.huawei.excelsior.jet.assembler.cbc.AotUnitRefs]] once the whole file
+  * is known, from the order in which references first appear. Hence the
+  * two-phase protocol -- the fixup is emitted with no slot and [[assign]] fills
+  * it in before resolution.
   *
-  * The instruction sequence itself is arch-specific and lives in the arch
-  * package; this class holds only what both arches need.
+  * The instruction sequence itself is arch-specific and lives next to the
+  * other fixups of its arch; this class holds only what both arches need.
   */
-abstract class AotSlot(_size: Int, val target: MethodReference) extends FixedSizeFixup(_size) {
+abstract class FuhSlot(_size: Int, val target: Symbol) extends FixedSizeFixup(_size) {
   private var slotIndex = -1
   private var slotTable: Symbol = null
 
-  /** Points this slot at `slot` of `table`. Called once, by [[AotUnitRefs]]. */
+  /** Points this slot at `slot` of `table`. Called once, by [[com.huawei.excelsior.jet.assembler.cbc.AotUnitRefs]]. */
   def assign(table: Symbol, slot: Int): Unit = {
     assert(slotIndex < 0, "AOT slot assigned twice")
     slotIndex = slot

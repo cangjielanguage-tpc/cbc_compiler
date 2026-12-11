@@ -8,8 +8,10 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
+import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
 import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{CbcFile, Method, MethodReference}
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BytecodeReferenceSymbol, CbcFile, Method, MethodReference}
+import com.huawei.excelsior.jet.assembler.fixups.FuhSlot
 
 import scala.collection.mutable
 
@@ -18,7 +20,7 @@ import scala.collection.mutable
   * A machine-code method names its callees by `slot_table` index, but the
   * indices are minted here rather than at parse time: which references exist is
   * only known once the whole file is built. This pass therefore runs between
-  * `build()` and the writing of either artifact, assigns every [[AotSlot]] its
+  * `build()` and the writing of either artifact, assigns every [[FuhSlot]] its
   * index as a side effect, and reports the resulting lists to both writers.
   *
   * The numbering is per table, per unit, and is independent of the `.cbc`
@@ -52,19 +54,26 @@ object AotUnitRefs {
     // symbols.
     val slotTable = new TableSymbol("slot_table")
     val trampTable = new TableSymbol("tramp_table")
-    val funcs = mutable.LinkedHashMap.empty[MethodReference, Int]
+    // The slot fixups hold a symbol; the `.cbc` side numbers method references,
+    // so the reference is recovered from the wrapper the parser puts around it.
+    val funcs = mutable.LinkedHashMap.empty[Symbol, Int]
 
     val methods = aotMethods(file).zipWithIndex.map { (method, defIndex) =>
-      val slots = method.aotCode.get.segment.getFixups.collect { case slot: AotSlot => slot }
+      val slots = method.aotCode.get.segment.getFixups.collect { case slot: FuhSlot => slot }
       val entries = slots.map { slot =>
         val index = funcs.getOrElseUpdate(slot.target, funcs.size)
         slot.assign(slotTable, index)
-        Entry(slot.target, index)
+        Entry(asMethodReference(slot.target), index)
       }
       MethodTable(defIndex, method, entries.distinct.toIndexedSeq)
     }
 
     new AotUnitRefs(file.fingerprint.getOrElse(""), slotTable, trampTable, methods, funcs.size)
+  }
+
+  private def asMethodReference(symbol: Symbol): MethodReference = symbol match {
+    case BytecodeReferenceSymbol(reference: MethodReference) => reference
+    case other => shouldNotReachHere(other)
   }
 
   /** Every machine-code method of the unit, in definition order.
