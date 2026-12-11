@@ -6,63 +6,61 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.jet.assembler.cbc.objfile.elf
+package com.huawei.excelsior.objfile.elf
 
 import java.nio.{ByteBuffer, ByteOrder}
 
 /** A section header as decoded from an object image. */
-final case class ElfSection(name: String,
-                            nameOffset: Long,
-                            shType: Int,
-                            flags: Long,
-                            addr: Long,
-                            offset: Long,
-                            size: Long,
-                            link: Int,
-                            info: Int,
-                            alignment: Long,
-                            entsize: Long)
+final case class Elf64Section(name: String,
+                              nameOffset: Long,
+                              shType: Int,
+                              flags: Long,
+                              addr: Long,
+                              offset: Long,
+                              size: Long,
+                              link: Int,
+                              info: Int,
+                              alignment: Long,
+                              entsize: Long)
 
 /** A symbol as decoded from an object image. */
-final case class ElfSymbol(name: String,
-                           binding: Int,
-                           symType: Int,
-                           shndx: Int,
-                           value: Long,
-                           size: Long)
+final case class Elf64Symbol(name: String,
+                             binding: Int,
+                             symType: Int,
+                             shndx: Int,
+                             value: Long,
+                             size: Long)
 
 /** A relocation as decoded from an object image. */
-final case class ElfRelocation(offset: Long, symbol: Int, code: Int, addend: Long)
+final case class Elf64RelocationEntry(offset: Long, symbol: Int, code: Int, addend: Long)
 
-/** Reader for the ELF64 relocatable images produced by [[Elf64Writer]].
+/** A relocatable ELF64 image, decoded by [[Elf64Reader]].
   *
-  * Tests decode the writer's output with this instead of inspecting headers by
-  * hand, but the decoding deliberately shares no code with the writer: a wrong
-  * constant on the writing side must not be matched by the same wrong constant
-  * on the reading side, so every number here is written out literally from the
-  * System V ABI rather than imported from the writer.
+  * The header fields are kept as they appear in `Elf64_Ehdr`, because the point
+  * of decoding is to see what was written. Section names are resolved through
+  * `e_shstrndx`, symbol names through `sh_link` of the symbol table.
   */
-final case class ElfImage(ident: IndexedSeq[Int],
-                          eType: Int,
-                          machine: Int,
-                          version: Long,
-                          entry: Long,
-                          programHeaderOffset: Long,
-                          sectionHeaderOffset: Long,
-                          flags: Long,
-                          headerSize: Int,
-                          programHeaderEntrySize: Int,
-                          programHeaderCount: Int,
-                          sectionHeaderEntrySize: Int,
-                          sectionHeaderCount: Int,
-                          sectionHeaderStringTableIndex: Int,
-                          image: Array[Byte],
-                          sections: IndexedSeq[ElfSection],
-                          symbols: IndexedSeq[ElfSymbol],
-                          relocations: Map[Int, IndexedSeq[ElfRelocation]]) {
+final case class Elf64Image(ident: IndexedSeq[Int],
+                            eType: Int,
+                            machine: Int,
+                            version: Long,
+                            entry: Long,
+                            programHeaderOffset: Long,
+                            sectionHeaderOffset: Long,
+                            flags: Long,
+                            headerSize: Int,
+                            programHeaderEntrySize: Int,
+                            programHeaderCount: Int,
+                            sectionHeaderEntrySize: Int,
+                            sectionHeaderCount: Int,
+                            sectionHeaderStringTableIndex: Int,
+                            image: Array[Byte],
+                            sections: IndexedSeq[Elf64Section],
+                            symbols: IndexedSeq[Elf64Symbol],
+                            relocations: Map[Int, IndexedSeq[Elf64RelocationEntry]]) {
 
-  /** Section with `name`; fails the test rather than returning an optional. */
-  def section(name: String): ElfSection = {
+  /** Section with `name`; fails rather than returning an optional. */
+  def section(name: String): Elf64Section = {
     sections.find(_.name == name).getOrElse {
       throw new NoSuchElementException(s"no section '$name' in ${sections.map(_.name)}")
     }
@@ -70,16 +68,18 @@ final case class ElfImage(ident: IndexedSeq[Int],
 
   def sectionIndex(name: String): Int = {
     val index = sections.indexWhere(_.name == name)
-    assert(index >= 0, s"no section '$name' in ${sections.map(_.name)}")
+    if (index < 0) {
+      throw new NoSuchElementException(s"no section '$name' in ${sections.map(_.name)}")
+    }
     index
   }
 
   /** Relocations targeting the section at `index`, in file order. */
-  def relocationsOf(index: Int): IndexedSeq[ElfRelocation] = {
+  def relocationsOf(index: Int): IndexedSeq[Elf64RelocationEntry] = {
     relocations.getOrElse(index, IndexedSeq.empty)
   }
 
-  def symbol(name: String): ElfSymbol = {
+  def symbol(name: String): Elf64Symbol = {
     symbols.find(_.name == name).getOrElse {
       throw new NoSuchElementException(s"no symbol '$name' in ${symbols.map(_.name)}")
     }
@@ -93,20 +93,20 @@ final case class ElfImage(ident: IndexedSeq[Int],
   }
 }
 
-object ElfImage {
+/** Reader for the relocatable ELF64 images produced by [[Elf64Writer]].
+  *
+  * Tag values and structure sizes come from [[Elf64Constants]], which the
+  * writer uses too. Decoding and encoding therefore cannot disagree about them,
+  * so the unit tests spell the numbers out once more from the System V ABI
+  * rather than trusting either side.
+  */
+object Elf64Reader {
 
-  private val SYM_SIZE = 24
-  private val SHDR_SIZE = 64
-  private val RELA_SIZE = 24
-
-  private val SHT_SYMTAB = 2
-  private val SHT_RELA = 4
-
-  def parse(image: Array[Byte]): ElfImage = {
+  def read(image: Array[Byte]): Elf64Image = {
     val buf = ByteBuffer.wrap(image).order(ByteOrder.LITTLE_ENDIAN)
 
-    val ident = for (i <- 0 until 16) yield buf.get(i) & 0xff
-    buf.position(16)
+    val ident = for (i <- 0 until Elf64Constants.EI_NIDENT) yield buf.get(i) & 0xff
+    buf.position(Elf64Constants.EI_NIDENT)
 
     val eType = buf.getShort & 0xffff
     val machine = buf.getShort & 0xffff
@@ -139,49 +139,50 @@ object ElfImage {
     }
 
     val sections = raw.map { s =>
-      ElfSection(stringAt(shstrtab, s.nameOffset), s.nameOffset, s.shType, s.flags, s.addr, s.offset,
-        s.size, s.link, s.info, s.alignment, s.entsize)
+      Elf64Section(stringAt(shstrtab, s.nameOffset), s.nameOffset, s.shType, s.flags,
+        s.addr, s.offset, s.size, s.link, s.info, s.alignment, s.entsize)
     }
 
     val symbols = {
-      val index = raw.indexWhere(_.shType == SHT_SYMTAB)
+      val index = raw.indexWhere(_.shType == Elf64Constants.SHT_SYMTAB)
       if (index < 0) {
-        IndexedSeq.empty[ElfSymbol]
+        IndexedSeq.empty[Elf64Symbol]
       } else {
         val table = raw(index)
         val strtab = if (table.link != 0 && table.link < raw.length) raw(table.link) else null
-        val count = (table.size / SYM_SIZE).toInt
+        val count = (table.size / Elf64Constants.SYM_SIZE).toInt
         for (i <- 0 until count) yield {
-          buf.position((table.offset + i * SYM_SIZE).toInt)
+          buf.position((table.offset + i * Elf64Constants.SYM_SIZE).toInt)
           val nameOffset = buf.getInt.toLong & 0xffffffffL
           val info = buf.get & 0xff
           buf.get // st_other
           val shndxValue = buf.getShort & 0xffff
           val value = buf.getLong
           val size = buf.getLong
-          ElfSymbol(stringAt(strtab, nameOffset), info >> 4, info & 0xf,
+          Elf64Symbol(stringAt(strtab, nameOffset), info >> 4, info & 0xf,
             shndxValue, value, size)
         }
       }
     }
 
     val relocations = {
-      val result = scala.collection.mutable.LinkedHashMap.empty[Int, IndexedSeq[ElfRelocation]]
-      for (s <- raw if s.shType == SHT_RELA) {
-        val count = (s.size / RELA_SIZE).toInt
+      val result =
+        scala.collection.mutable.LinkedHashMap.empty[Int, IndexedSeq[Elf64RelocationEntry]]
+      for (s <- raw if s.shType == Elf64Constants.SHT_RELA) {
+        val count = (s.size / Elf64Constants.RELA_SIZE).toInt
         val entries = for (i <- 0 until count) yield {
-          buf.position((s.offset + i * RELA_SIZE).toInt)
+          buf.position((s.offset + i * Elf64Constants.RELA_SIZE).toInt)
           val offset = buf.getLong
           val info = buf.getLong
           val addend = buf.getLong
-          ElfRelocation(offset, (info >>> 32).toInt, (info & 0xffffffffL).toInt, addend)
+          Elf64RelocationEntry(offset, (info >>> 32).toInt, (info & 0xffffffffL).toInt, addend)
         }
         result += (s.info -> (result.getOrElse(s.info, IndexedSeq.empty) ++ entries))
       }
       result.toMap
     }
 
-    ElfImage(ident, eType, machine, version, entry, phoff, shoff, flags,
+    Elf64Image(ident, eType, machine, version, entry, phoff, shoff, flags,
       ehsize, phentsize, phnum, shentsize, shnum, shstrndx, image, sections, symbols, relocations)
   }
 
@@ -198,7 +199,7 @@ object ElfImage {
                                entsize: Long)
 
   private def readSectionHeader(buf: ByteBuffer, shoff: Long, index: Int): RawHeader = {
-    buf.position((shoff + index * SHDR_SIZE).toInt)
+    buf.position((shoff + index * Elf64Constants.SHDR_SIZE).toInt)
     val nameOffset = buf.getInt.toLong & 0xffffffffL
     val shType = buf.getInt
     val flags = buf.getLong

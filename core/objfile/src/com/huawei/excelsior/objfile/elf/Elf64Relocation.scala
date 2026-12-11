@@ -9,7 +9,7 @@
 package com.huawei.excelsior.objfile.elf
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.objfile.RelocationKind
+import com.huawei.excelsior.objfile.ObjectFile.RelocationKind
 
 /** A relocation kind that an ELF writer can encode.
   *

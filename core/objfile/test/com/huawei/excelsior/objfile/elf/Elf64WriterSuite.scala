@@ -6,20 +6,20 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.jet.assembler.cbc.objfile.elf
+package com.huawei.excelsior.objfile.elf
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.objfile.*
-import com.huawei.excelsior.objfile.elf.*
+import com.huawei.excelsior.objfile.ObjectFile
+import com.huawei.excelsior.objfile.ObjectFile.*
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 
 /** Unit tests for [[Elf64Writer]].
   *
   * Everything here works on the bytes the writer returns, decoded by
-  * [[ElfImage]]. No file is written and no external tool is run, so the tests
-  * say something about the format itself rather than about the toolchain that
-  * happens to be installed.
+  * [[Elf64Reader]]. No file is written and no external tool is run, so the
+  * tests say something about the format itself rather than about the toolchain
+  * that happens to be installed.
   *
   * Numbers are spelled out from the System V ABI on purpose: importing them
   * from the writer would let a wrong constant agree with itself.
@@ -66,9 +66,9 @@ class Elf64WriterSuite extends AnyFunSuite with Matchers {
     Sample(file, text, data, bss)
   }
 
-  private def emit(file: ObjectFile): ElfImage = ElfImage.parse(Elf64Writer.write(file))
+  private def emit(file: ObjectFile): Elf64Image = Elf64Reader.read(Elf64Writer.write(file))
 
-  private def emit(sample: Sample): ElfImage = emit(sample.file)
+  private def emit(sample: Sample): Elf64Image = emit(sample.file)
 
   test("ident carries the ELF magic, 64-bit little-endian encoding") {
     val image = emit(sample(Arch.AMD64).file)
@@ -134,7 +134,7 @@ class Elf64WriterSuite extends AnyFunSuite with Matchers {
     // shstrtab still reads back as "". What matters is the stored offset, since
     // offset zero is the string table's own null entry and must be shared.
     image.sections.head.nameOffset shouldBe 0L
-    ElfImage.parse(Elf64Writer.write(new ObjectFile(Arch.AMD64)))
+    Elf64Reader.read(Elf64Writer.write(new ObjectFile(Arch.AMD64)))
       .sections.head.nameOffset shouldBe 0L
   }
 

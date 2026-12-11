@@ -44,14 +44,8 @@ ldr   x16, [x16, #(16 * s + 8)]
 blr   x16
 ```
 
-The address is built in two steps, `adrp` and `add` with `:lo12:`, because that
-is the only symbol addressing the assembler has: it is the sequence `adr`
-emits for an external symbol, with both of its relocations. Folding the low 12
-bits of the symbol into the load instead would save one instruction and needs
-a relocation on a load immediate, which the standard object writer does not
-have yet; saving that instruction is a later improvement. The load takes the
-slot offset as an unsigned immediate scaled by 8, so it reaches 32 kB past
-`slot_table` and the table holds at most 2047 slots.
+The load takes the slot offset as an unsigned immediate scaled by 8, so it
+reaches 32 kB past `slot_table` and the table holds at most 2047 slots.
 
 `x16` is `IP0`, the intra procedure call scratch register. `x9` and `x11` are
 mutual scratch registers used by the trampoline below.

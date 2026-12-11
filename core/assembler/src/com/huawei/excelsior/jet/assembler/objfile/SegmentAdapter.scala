@@ -11,7 +11,8 @@ package com.huawei.excelsior.jet.assembler.objfile
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.fixups.{Relocation as AsmRelocation, RelocationKind}
 import com.huawei.excelsior.jet.assembler.{Label, Segment, Symbol as AsmSymbol}
-import com.huawei.excelsior.objfile.*
+import com.huawei.excelsior.objfile.ObjectFile
+import com.huawei.excelsior.objfile.ObjectFile.*
 import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Arm64Relocation, Elf64Relocation}
 
 import java.util.IdentityHashMap

@@ -14,176 +14,182 @@ import xscala.util.MathUtils.alignUp
 
 import scala.collection.mutable
 
-/** Relocation kind, opaque to the format-neutral model.
-  *
-  * Each writer defines its own enumerations (for example
-  * [[com.huawei.excelsior.objfile.elf.Amd64Relocation]]) and interprets them
-  * when emitting. Arch-specific relocations have no lossless neutral form, so
-  * there is deliberately no common enum here.
+/** The format-neutral model of an object file: sections, symbols and
+  * relocations, plus the enums the writers interpret.
   */
-trait RelocationKind
+object ObjectFile {
 
-/** Semantic class of a section. The writer derives per-format names and flags,
-  * unless the caller supplied an explicit name through [[Section.name]].
-  *
-  * [[InitArray]] is a table of pointers the loader walks after mapping the
-  * image, each one to a function that performs some part of the unit's
-  * initialisation. The section holds no code of its own: the functions it
-  * points at live in [[Text]].
-  */
-enum SectionKind { case Text, Data, RData, Bss, InitArray }
-
-/** ELF-style symbol binding. */
-enum Binding { case Local, Global }
-
-/** Symbol type as it appears in the symbol table. */
-enum SymbolType(val code: Int) {
-  case NoType  extends SymbolType(0)
-  case Object  extends SymbolType(1)
-  case Func    extends SymbolType(2)
-  case Section extends SymbolType(3)
-  case File    extends SymbolType(4)
-}
-
-/** Target of a relocation: either a symbol or a section base. */
-sealed trait RelocationTarget
-
-case class BySymbol(symbol: Symbol) extends RelocationTarget
-
-case class BySection(section: Section) extends RelocationTarget
-
-/** A symbol to be placed in the output symbol table.
-  *
-  * Instances are identity objects: the writer assigns indices to them, so two
-  * distinct `Symbol`s with the same name stay distinct.
-  *
-  * `value` is the byte offset of the symbol inside `section`. A symbol with
-  * `section == None` is undefined (an import).
-  */
-class Symbol(
-  val name: String,
-  val binding: Binding = Binding.Local,
-  val symbolType: SymbolType = SymbolType.NoType,
-  var section: Option[Section] = None,
-  var value: Long = 0,
-  val size: Long = 0
-) {
-
-  def isUndefined = section.isEmpty
-
-  def define(section: Section, value: Long): Unit = {
-    this.section = Some(section)
-    this.value = value
-  }
-
-  override def toString = {
-    val where = section.map(s => s"${s.name}+$value").getOrElse("UND")
-    s"$name ($where, $binding, $symbolType)"
-  }
-}
-
-/** A relocation to be emitted against the section that contains it. */
-case class Relocation(offset: Long, kind: RelocationKind, target: RelocationTarget, addend: Long)
-
-/** Common state of every section: identity, size, symbols and relocations.
-  */
-sealed abstract class Section(val name: String, val kind: SectionKind, val alignment: Int, val isBss: Boolean) {
-
-  private val relocations = mutable.ArrayBuffer.empty[Relocation]
-  private val symbols = mutable.ArrayBuffer.empty[Symbol]
-  private var reservedLength = 0L
-
-  def length: Long = reservedLength
-
-  /** Writes this section's content, which is empty for a BSS section. */
-  def writeContentTo(out: DataOutput): Unit
-
-  protected final def advance(size: Int): Long = {
-    val at = reservedLength
-    reservedLength += size
-    at
-  }
-
-  protected final def setLength(value: Long): Unit = reservedLength = value
-
-  def defineSymbol(symbol: Symbol): Symbol = defineSymbolAt(symbol, length)
-
-  /** Defines `symbol` at an explicit offset, for callers that learned the
-    * offset before the content was appended (label positions, resolved
-    * intra-section fixups).
+  /** Relocation kind, opaque to the format-neutral model.
+    *
+    * Each writer defines its own enumerations (for example
+    * [[com.huawei.excelsior.objfile.elf.Amd64Relocation]]) and interprets them
+    * when emitting. Arch-specific relocations have no lossless neutral form, so
+    * there is deliberately no common enum here.
     */
-  def defineSymbolAt(symbol: Symbol, value: Long): Symbol = {
-    symbol.define(this, value)
-    symbols += symbol
-    symbol
+  trait RelocationKind
+
+  /** Semantic class of a section. The writer derives per-format names and flags,
+    * unless the caller supplied an explicit name through [[Section.name]].
+    *
+    * [[InitArray]] is a table of pointers the loader walks after mapping the
+    * image, each one to a function that performs some part of the unit's
+    * initialisation. The section holds no code of its own: the functions it
+    * points at live in [[Text]].
+    */
+  enum SectionKind { case Text, Data, RData, Bss, InitArray }
+
+  /** ELF-style symbol binding. */
+  enum Binding { case Local, Global }
+
+  /** Symbol type as it appears in the symbol table. */
+  enum SymbolType(val code: Int) {
+    case NoType  extends SymbolType(0)
+    case Object  extends SymbolType(1)
+    case Func    extends SymbolType(2)
+    case Section extends SymbolType(3)
+    case File    extends SymbolType(4)
   }
 
-  def addSymbol(symbol: Symbol): Unit = symbols += symbol
+  /** Target of a relocation: either a symbol or a section base. */
+  sealed trait RelocationTarget
 
-  def definedSymbols: collection.Seq[Symbol] = symbols
+  case class BySymbol(symbol: Symbol) extends RelocationTarget
 
-  def reloc(offset: Long, kind: RelocationKind, target: RelocationTarget, addend: Long = 0): Unit = {
-    relocations += Relocation(offset, kind, target, addend)
-  }
+  case class BySection(section: Section) extends RelocationTarget
 
-  def relocationsByOffset: collection.Seq[Relocation] = relocations.sortBy(_.offset)
+  /** A symbol to be placed in the output symbol table.
+    *
+    * Instances are identity objects: the writer assigns indices to them, so two
+    * distinct `Symbol`s with the same name stay distinct.
+    *
+    * `value` is the byte offset of the symbol inside `section`. A symbol with
+    * `section == None` is undefined (an import).
+    */
+  class Symbol(
+    val name: String,
+    val binding: Binding = Binding.Local,
+    val symbolType: SymbolType = SymbolType.NoType,
+    var section: Option[Section] = None,
+    var value: Long = 0,
+    val size: Long = 0
+  ) {
 
-  def hasRelocations = relocations.nonEmpty
-}
+    def isUndefined = section.isEmpty
 
-/** A section whose content is stored in the object file. */
-final class ContentSection(name: String, kind: SectionKind, alignment: Int)
-  extends Section(name, kind, alignment, isBss = false) {
+    def define(section: Section, value: Long): Unit = {
+      this.section = Some(section)
+      this.value = value
+    }
 
-  private val content = new ByteBuffer
-
-  /** Appends bytes and returns the offset at which they were placed. */
-  def putBytes(bytes: Array[Byte], offset: Int, size: Int): Long = {
-    val at = length
-    content.putBytes(bytes, offset, size)
-    setLength(content.length.toLong)
-    at
-  }
-
-  def putBytes(bytes: Array[Byte]): Long = putBytes(bytes, 0, bytes.length)
-
-  /** Appends `size` zero bytes and returns the offset of the first one. */
-  def putZeroes(size: Int): Long = {
-    val at = length
-    content.putZeroes(size)
-    setLength(content.length.toLong)
-    at
-  }
-
-  /** Pads with zeroes up to the next multiple of `alignment`. */
-  def align(alignment: Int): Unit = {
-    val padded = alignUp(length, alignment)
-    if (padded > length) {
-      putZeroes((padded - length).toInt)
+    override def toString = {
+      val where = section.map(s => s"${s.name}+$value").getOrElse("UND")
+      s"$name ($where, $binding, $symbolType)"
     }
   }
 
-  /** Content bytes, without the trailing unused capacity. */
-  def contentBytes: Array[Byte] = content.toByteArray
+  /** A relocation to be emitted against the section that contains it. */
+  case class Relocation(offset: Long, kind: RelocationKind, target: RelocationTarget, addend: Long)
 
-  def writeContentTo(out: DataOutput): Unit = out.putBytes(contentBytes)
-}
-
-/** A section that occupies no space in the object file and is zeroed at load
-  * time. Only its size can be described.
-  */
-final class BssSection(name: String, alignment: Int)
-  extends Section(name, SectionKind.Bss, alignment, isBss = true) {
-
-  /** Grows the section by `size` bytes and returns the offset of the first
-    * one. BSS has no stored content, so nothing is written.
+  /** Common state of every section: identity, size, symbols and relocations.
     */
-  def reserve(size: Int): Long = {
-    assert(size >= 0, s"negative BSS reservation: $size")
-    advance(size)
+  sealed abstract class Section(val name: String, val kind: SectionKind, val alignment: Int, val isBss: Boolean) {
+
+    private val relocations = mutable.ArrayBuffer.empty[Relocation]
+    private val symbols = mutable.ArrayBuffer.empty[Symbol]
+    private var reservedLength = 0L
+
+    def length: Long = reservedLength
+
+    /** Writes this section's content, which is empty for a BSS section. */
+    def writeContentTo(out: DataOutput): Unit
+
+    protected final def advance(size: Int): Long = {
+      val at = reservedLength
+      reservedLength += size
+      at
+    }
+
+    protected final def setLength(value: Long): Unit = reservedLength = value
+
+    def defineSymbol(symbol: Symbol): Symbol = defineSymbolAt(symbol, length)
+
+    /** Defines `symbol` at an explicit offset, for callers that learned the
+      * offset before the content was appended (label positions, resolved
+      * intra-section fixups).
+      */
+    def defineSymbolAt(symbol: Symbol, value: Long): Symbol = {
+      symbol.define(this, value)
+      symbols += symbol
+      symbol
+    }
+
+    def addSymbol(symbol: Symbol): Unit = symbols += symbol
+
+    def definedSymbols: collection.Seq[Symbol] = symbols
+
+    def reloc(offset: Long, kind: RelocationKind, target: RelocationTarget, addend: Long = 0): Unit = {
+      relocations += Relocation(offset, kind, target, addend)
+    }
+
+    def relocationsByOffset: collection.Seq[Relocation] = relocations.sortBy(_.offset)
+
+    def hasRelocations = relocations.nonEmpty
   }
 
-  def writeContentTo(out: DataOutput): Unit = ()
+  /** A section whose content is stored in the object file. */
+  final class ContentSection(name: String, kind: SectionKind, alignment: Int)
+    extends Section(name, kind, alignment, isBss = false) {
+
+    private val content = new ByteBuffer
+
+    /** Appends bytes and returns the offset at which they were placed. */
+    def putBytes(bytes: Array[Byte], offset: Int, size: Int): Long = {
+      val at = length
+      content.putBytes(bytes, offset, size)
+      setLength(content.length.toLong)
+      at
+    }
+
+    def putBytes(bytes: Array[Byte]): Long = putBytes(bytes, 0, bytes.length)
+
+    /** Appends `size` zero bytes and returns the offset of the first one. */
+    def putZeroes(size: Int): Long = {
+      val at = length
+      content.putZeroes(size)
+      setLength(content.length.toLong)
+      at
+    }
+
+    /** Pads with zeroes up to the next multiple of `alignment`. */
+    def align(alignment: Int): Unit = {
+      val padded = alignUp(length, alignment)
+      if (padded > length) {
+        putZeroes((padded - length).toInt)
+      }
+    }
+
+    /** Content bytes, without the trailing unused capacity. */
+    def contentBytes: Array[Byte] = content.toByteArray
+
+    def writeContentTo(out: DataOutput): Unit = out.putBytes(contentBytes)
+  }
+
+  /** A section that occupies no space in the object file and is zeroed at load
+    * time. Only its size can be described.
+    */
+  final class BssSection(name: String, alignment: Int)
+    extends Section(name, SectionKind.Bss, alignment, isBss = true) {
+
+    /** Grows the section by `size` bytes and returns the offset of the first
+      * one. BSS has no stored content, so nothing is written.
+      */
+    def reserve(size: Int): Long = {
+      assert(size >= 0, s"negative BSS reservation: $size")
+      advance(size)
+    }
+
+    def writeContentTo(out: DataOutput): Unit = ()
+  }
 }
 
 /** In-memory description of one relocatable object file.
@@ -200,6 +206,8 @@ final class BssSection(name: String, alignment: Int)
   * checks the architecture instead of being told one and trusting it.
   */
 class ObjectFile(val arch: Arch) {
+
+  import ObjectFile.*
 
   private val sections = mutable.ArrayBuffer.empty[Section]
   private val symbols = mutable.ArrayBuffer.empty[Symbol]

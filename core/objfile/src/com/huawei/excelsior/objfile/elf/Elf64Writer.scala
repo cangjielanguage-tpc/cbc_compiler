@@ -9,7 +9,9 @@
 package com.huawei.excelsior.objfile.elf
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.objfile.*
+import com.huawei.excelsior.objfile.ObjectFile
+import com.huawei.excelsior.objfile.ObjectFile.*
+import com.huawei.excelsior.objfile.elf.Elf64Constants.*
 import xscala.io.{ByteBuffer, DataOutput}
 import xscala.util.MathUtils.alignUp
 
@@ -39,43 +41,6 @@ import scala.collection.mutable
   */
 object Elf64Writer {
 
-  // System V ABI constants.
-  private val EI_NIDENT = 16
-  private val ELFCLASS64 = 2
-  private val ELFDATA2LSB = 1
-  private val EV_CURRENT = 1
-  private val ELFOSABI_NONE = 0
-
-  private val ET_REL = 1
-
-  private val SHT_NULL = 0
-  private val SHT_PROGBITS = 1
-  private val SHT_SYMTAB = 2
-  private val SHT_STRTAB = 3
-  private val SHT_RELA = 4
-  private val SHT_NOBITS = 8
-  private val SHT_INIT_ARRAY = 14
-
-  private val SHF_WRITE = 0x1L
-  private val SHF_ALLOC = 0x2L
-  private val SHF_EXECINSTR = 0x4L
-  private val SHF_INFO_LINK = 0x40L
-
-  private val SHN_UNDEF = 0
-  private val SHN_ABS = 0xfff1
-
-  private val STB_LOCAL = 0
-  private val STB_GLOBAL = 1
-
-  private val EM_AMD64 = 62
-  private val EM_ARM64 = 183
-
-  /** Sizes of the ELF64 structures this writer emits. */
-  private val EHDR_SIZE = 64
-  private val SHDR_SIZE = 64
-  private val SYM_SIZE = 24
-  private val RELA_SIZE = 24
-
   private val RELA_PREFIX = ".rela"
 
   private val SYMTAB_NAME = ".symtab"
@@ -96,16 +61,6 @@ object Elf64Writer {
     */
   def writeTo(file: ObjectFile, out: DataOutput): Unit = {
     new Emitter(file).emit(out)
-  }
-
-  /** Value of `e_machine` for `arch`, per the System V ABI register of
-    * machine identifiers.
-    */
-  private def machineOf(arch: Arch): Int = arch match {
-    case Arch.AMD64 => EM_AMD64
-    case Arch.ARM64 => EM_ARM64
-    case Arch.CBC =>
-      throw new IllegalArgumentException(s"$arch is not an ELF machine")
   }
 
   /** A section as it will appear in the output, independent of where its bytes
