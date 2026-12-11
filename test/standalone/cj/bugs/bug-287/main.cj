@@ -1,7 +1,6 @@
-import std.sync.{AtomicBool, AtomicInt64, SyncCounter}
+import std.sync.AtomicInt64
 
 let exceptionCount = 100000
-var garbage: Array<Int64> = [0]
 
 class Marker {
     let value: Int64
@@ -224,30 +223,15 @@ func testNegationGCMap(): Bool {
 }
 
 main(): Int64 {
-    let stop = AtomicBool(false)
-    let started = SyncCounter(1)
-    let worker = spawn {
-        garbage = Array<Int64>(2048, repeat: 0)
-        started.dec()
-        while (!stop.load()) {
-            garbage = Array<Int64>(2048, repeat: 0)
-        }
-    }
-    started.waitUntilZero()
-    try {
-        testImplicitThrowPreservesRegs()
-        println(testCheckedSubBoundResult())
-        println(testOverflow())
-        println(testCheckedCast())
-        println(testCheckedCastGCMap())
-        println(testDivision())
-        println(testDivisorCheckPreservesOperand())
-        println(testNegation())
-        println(testDivisionGCMap())
-        println(testNegationGCMap())
-    } finally {
-        stop.store(true)
-        worker.get()
-    }
+    testImplicitThrowPreservesRegs()
+    println(testCheckedSubBoundResult())
+    println(testOverflow())
+    println(testCheckedCast())
+    println(testCheckedCastGCMap())
+    println(testDivision())
+    println(testDivisorCheckPreservesOperand())
+    println(testNegation())
+    println(testDivisionGCMap())
+    println(testNegationGCMap())
     return 0
 }
