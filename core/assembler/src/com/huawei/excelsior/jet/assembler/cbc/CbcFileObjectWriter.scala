@@ -10,7 +10,7 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
-import com.huawei.excelsior.jet.assembler.cbc.objfile.SegmentAdapter
+import com.huawei.excelsior.jet.assembler.objfile.SegmentAdapter
 import com.huawei.excelsior.jet.assembler.{Segment, Symbol as AsmSymbol}
 import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Arm64Relocation, Elf64Relocation}
 import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSection, ObjectFile, SectionKind, Symbol, SymbolType}
