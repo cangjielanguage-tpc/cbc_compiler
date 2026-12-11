@@ -12,9 +12,6 @@ import com.huawei.excelsior.common.Arch
 
 /** AArch64 relocation types, as defined by the ELF for the ARM 64-bit
   * Architecture supplement.
-  *
-  * Only the ones a code generator can plausibly emit are listed; adding a
-  * missing one is a one-line change.
   */
 enum Arm64Relocation(val code: Int) extends Elf64Relocation {
 

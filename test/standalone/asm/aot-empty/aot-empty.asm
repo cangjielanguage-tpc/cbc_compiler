@@ -1,5 +1,4 @@
-;strict
-; prototype 0: interpreted code calls a method flagged AOT, whose body lives as
+; interpreted code calls a method flagged AOT, whose body lives as
 ; machine code in the linked library. The value proves which side ran.
 @main_type "default"
 

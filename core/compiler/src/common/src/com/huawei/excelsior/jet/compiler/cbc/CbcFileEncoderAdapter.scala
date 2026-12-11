@@ -14,7 +14,7 @@ import com.huawei.excelsior.jet.assembler.Segment
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, FieldFlag, MethodFlag, TypeEnumKind, TypeFlag}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.{Assembler, LivenessInfoCollector}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector.LiveState
-import com.huawei.excelsior.jet.assembler.cbc.{AotUnitRefs, CbcFileEncoder, CbcFileFormat, ExceptionTable, SourceCodeInfo}
+import com.huawei.excelsior.jet.assembler.cbc.{CbcFileFormat, ExceptionTable, SourceCodeInfo}
 import com.huawei.excelsior.jet.compiler.TypeProvider
 import com.huawei.excelsior.jet.compiler.abi.XTableGenerator
 import com.huawei.excelsior.jet.compiler.cangjie.CangjieEnumInfo
@@ -25,17 +25,16 @@ import com.huawei.excelsior.jet.compiler.ir.Modifiers
 import com.huawei.excelsior.jet.compiler.ir.Modifiers.Modifier
 import com.huawei.excelsior.jet.compiler.ir.Modifiers.Modifier.FINAL
 import com.huawei.excelsior.jet.compiler.layout.MethodTables
-import com.huawei.excelsior.jet.compiler.options.{BoolOption, StrOption}
+import com.huawei.excelsior.jet.compiler.options.StrOption
 import com.huawei.excelsior.jet.compiler.symlevel.SignatureType.{NonNullableWrapper, NullableWrapper, fromSymType}
 import com.huawei.excelsior.jet.compiler.symlevel.*
 import com.huawei.excelsior.jet.compiler.symlevel.Type.asClassType
 import com.huawei.excelsior.jet.compiler.types.ReferenceTypes.ReferenceType
 import com.huawei.excelsior.jet.util.{Closure, Worklist}
-import xscala.io.{DataOutput, Path}
+import xscala.io.Path
 
 import scala.annotation.targetName
 import scala.collection.mutable
-import scala.util.Using
 
 object CbcFileEncoderAdapter {
 
@@ -55,7 +54,7 @@ object CbcFileEncoderAdapter {
   }
 
   def generate(builder: CbcFileFormat.Builder, output: Path,
-               generationTarget: GenerationTarget = CBC): Option[AotUnitRefs] = {
+               generationTarget: GenerationTarget = CBC): CbcFileFormat.CbcFile = {
     for (t <- typeDefs.accumulate) {
       TypeWrapper(t).build(builder.newTypeBuilder())
       if (t.isCangjieExtend && t.getDeclaredSuperInterfaces.nonEmpty && t.isCHIRDef) {
@@ -99,22 +98,7 @@ object CbcFileEncoderAdapter {
     // stdFFI supplies native helpers, including floating-point exponentiation.
     builder.addForeignLibs((foreignLibs :+ "stdFFI").distinct.mkString(":"))
 
-    val result = builder.build()
-
-    // The object file needs to know which table slot each machine-code call
-    // reaches, and that numbering is also what the `.cbc` payload records, so
-    // it is collected once from the built file and handed to both writers.
-    val unitRefs = AotUnitRefs.collect(result)
-
-    Using.resource(DataOutput.from(output)) { out =>
-      val encoder = CbcFileEncoder(result, unitRefs)
-      encoder.generate(out)
-      if (env.enabled(BoolOption.LogCbcFileStats)) {
-        encoder.printStats(xscala.io.stdout)
-      }
-    }
-
-    Option.when(unitRefs.methods.nonEmpty)(unitRefs)
+    builder.build()
   }
 
   def sendCode(m: Method, seg: Segment, literalsOffset: Int,

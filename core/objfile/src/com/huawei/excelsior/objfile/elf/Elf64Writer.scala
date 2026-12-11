@@ -67,6 +67,9 @@ object Elf64Writer {
   private val STB_LOCAL = 0
   private val STB_GLOBAL = 1
 
+  private val EM_AMD64 = 62
+  private val EM_ARM64 = 183
+
   /** Sizes of the ELF64 structures this writer emits. */
   private val EHDR_SIZE = 64
   private val SHDR_SIZE = 64
@@ -99,8 +102,8 @@ object Elf64Writer {
     * machine identifiers.
     */
   private def machineOf(arch: Arch): Int = arch match {
-    case Arch.AMD64 => 62
-    case Arch.ARM64 => 183
+    case Arch.AMD64 => EM_AMD64
+    case Arch.ARM64 => EM_ARM64
     case Arch.CBC =>
       throw new IllegalArgumentException(s"$arch is not an ELF machine")
   }
@@ -133,12 +136,11 @@ object Elf64Writer {
     */
   private final class StrTab {
     private val buf = new ByteBuffer
-    // The empty name is pre-registered at offset 0: the null section header
-    // names nothing, and appending a second empty string would push its
-    // sh_name past the end of the table.
-    private val offsets = mutable.LinkedHashMap.empty[String, Long] += ("" -> 0L)
+    private val offsets = mutable.LinkedHashMap.empty[String, Long]
 
-    buf.putByte(0)
+    // The null section header names nothing, so the empty name has to sit at
+    // offset 0.
+    offsetOf("")
 
     def length: Long = buf.length.toLong
 

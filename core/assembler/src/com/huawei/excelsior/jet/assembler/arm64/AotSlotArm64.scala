@@ -25,14 +25,6 @@ import com.huawei.excelsior.jet.assembler.fixups.Relocation
   * aarch64 has no indirect call through memory, so the call site builds the
   * slot address, loads it, and the caller follows with `blr IP1`.
   *
-  * `adrp`/`add` build the table's address because that is the only symbol
-  * addressing the assembler has -- the same sequence `adr` uses for an external
-  * symbol, and both of its relocations already exist. Folding the low 12 bits
-  * of the symbol into the load instead would save one instruction and needs
-  * `R_AARCH64_LDST64_ABS_LO12_NC`, which neither the relocation kinds of the
-  * assembler nor those of the object writer carry; that is a later
-  * improvement, not part of this rework.
-  *
   * The load takes the slot offset as an unsigned immediate scaled by 8, which
   * is a plain field of the instruction word: it needs no relocation, only a
   * write once the slot is known. It caps the table at 2047 entries. `IP0`/`IP1`
@@ -44,6 +36,8 @@ private[arm64] final class AotSlotArm64(target: MethodReference) extends AotSlot
     segment.setW32(position, Bits.adrp(IP0, 0))
     converter.send(position, ARM64_ADRP_IMM, table)
 
+    // TODO: fold the low 12 bits into the load with R_AARCH64_LDST64_ABS_LO12_NC
+    // and drop the `add`, once the relocation exists.
     segment.setW32(position + 4, Bits.addSub(ADD, IP0, IP0, ShiftedImm12.encode(0)))
     converter.send(position + 4, ARM64_ADD_IMM_LO12, table)
 

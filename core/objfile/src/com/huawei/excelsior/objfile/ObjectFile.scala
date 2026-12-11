@@ -86,26 +86,14 @@ class Symbol(
 case class Relocation(offset: Long, kind: RelocationKind, target: RelocationTarget, addend: Long)
 
 /** Common state of every section: identity, size, symbols and relocations.
-  *
-  * Content-bearing and BSS sections differ in how content is populated, and
-  * that difference is expressed by the two subclasses rather than by runtime
-  * checks: [[ContentSection]] appends bytes, [[BssSection]] can only grow.
-  * Emission is polymorphic, so a format writer iterates sections without
-  * branching on their kind.
   */
-sealed abstract class Section(val name: String, val kind: SectionKind, val alignment: Int) {
+sealed abstract class Section(val name: String, val kind: SectionKind, val alignment: Int, val isBss: Boolean) {
 
   private val relocations = mutable.ArrayBuffer.empty[Relocation]
   private val symbols = mutable.ArrayBuffer.empty[Symbol]
   private var reservedLength = 0L
 
   def length: Long = reservedLength
-
-  /** True for sections that occupy no space in the file and are zeroed at
-    * load time. Format writers map this to their own representation, for
-    * example `SHT_NOBITS` in ELF.
-    */
-  def isBss: Boolean
 
   /** Writes this section's content, which is empty for a BSS section. */
   def writeContentTo(out: DataOutput): Unit
@@ -132,7 +120,6 @@ sealed abstract class Section(val name: String, val kind: SectionKind, val align
 
   def addSymbol(symbol: Symbol): Unit = symbols += symbol
 
-  /** Symbols defined in this section, in definition order. */
   def definedSymbols: collection.Seq[Symbol] = symbols
 
   def reloc(offset: Long, kind: RelocationKind, target: RelocationTarget, addend: Long = 0): Unit = {
@@ -146,11 +133,9 @@ sealed abstract class Section(val name: String, val kind: SectionKind, val align
 
 /** A section whose content is stored in the object file. */
 final class ContentSection(name: String, kind: SectionKind, alignment: Int)
-  extends Section(name, kind, alignment) {
+  extends Section(name, kind, alignment, isBss = false) {
 
   private val content = new ByteBuffer
-
-  def isBss = false
 
   /** Appends bytes and returns the offset at which they were placed. */
   def putBytes(bytes: Array[Byte], offset: Int, size: Int): Long = {
@@ -188,9 +173,7 @@ final class ContentSection(name: String, kind: SectionKind, alignment: Int)
   * time. Only its size can be described.
   */
 final class BssSection(name: String, alignment: Int)
-  extends Section(name, SectionKind.Bss, alignment) {
-
-  def isBss = true
+  extends Section(name, SectionKind.Bss, alignment, isBss = true) {
 
   /** Grows the section by `size` bytes and returns the offset of the first
     * one. BSS has no stored content, so nothing is written.

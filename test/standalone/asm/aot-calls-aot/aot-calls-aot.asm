@@ -1,5 +1,4 @@
-;strict
-; prototype 0: one machine-code body calls another. Both live in the same unit,
+; one machine-code body calls another. Both live in the same unit,
 ; so one pass over the unit's tables wires the call.
 @main_type "default"
 

@@ -59,15 +59,8 @@ class AsmTestSuite(TestSuite):
             if asm_err.getvalue().strip():
                 log_io.write(asm_err.getvalue())
 
-        # cbc-asm writes <name>.o next to <name>.cbc when the unit marks AOT
-        # methods. Linking it into lib<name>.so is what makes the engine find
-        # it: the dylib path variable covers this directory, so
-        # @foreign_libs "<name>" in the .asm resolves to it.
-        #
-        # The unit resolves `engine_register_aot_unit` from the interpreter
-        # library, and links against it explicitly instead of relying on the
-        # launcher's global scope. No rpath: envsetup.sh already puts the
-        # toolchain libs on the library path.
+        # Linking the object into lib<name>.so is what makes the engine find
+        # it: @foreign_libs "<name>" in the .asm then resolves to it.
         if res == 0 and (wdir / f"{name}.o").is_file():
             link_err = io.StringIO()
             res = await run_in_toolchain(

@@ -43,7 +43,7 @@ import xscala.io.{DataInput, DataOutput, Path}
 import xscala.util.UInt
 import java.nio.file.{Files, Paths}
 import com.huawei.excelsior.jet.assembler.cbc.NewAsmParser
-import com.huawei.excelsior.jet.assembler.cbc.{AotUnitRefs, ForeignSymbol}
+import com.huawei.excelsior.jet.assembler.cbc.{AotUnitRefs, CbcFileEncoder, ForeignSymbol}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileObjectWriter
 import com.huawei.excelsior.objfile.elf.Elf64Writer
 
@@ -233,6 +233,10 @@ object CangjieMain {
   /** Foreign functions the machine-code bodies call, in the order the `.asm`
     * files that declare them were parsed. The object writer binds them at the
     * end, so they have to survive past the parser that collected them.
+    *
+    * TODO: this should collect every foreign symbol of the unit, those reached
+    * from CBC functions too, and the compiler path has to report its own
+    * symbols rather than relying on the new asm parser.
     */
   private val foreignSymbols = mutable.ArrayBuffer.empty[ForeignSymbol]
 
@@ -482,10 +486,27 @@ object CangjieMain {
     Path(xiEnv.config.equation("outputname").toString + ".cbc")
   }
 
-  /// The object file is an addition to the `.cbc`, written only when the unit
-  /// actually has machine-code methods. Both files describe the same unit and
-  /// share the numbering of its reference tables, which is why the table comes
-  /// back from the `.cbc` writer rather than being collected a second time.
+  /** Writes the `.cbc` payload, then the object file the unit needs beside it.
+    *
+    * Both files describe the same unit and share the numbering of its reference
+    * tables, so that numbering is collected once from the built file and handed
+    * to both writers.
+    */
+  private def writeCbcFile(file: CbcFileFormat.CbcFile): Unit = {
+    val unitRefs = AotUnitRefs.collect(file)
+    Using.resource(DataOutput.from(getOutputCbcPath)) { out =>
+      val encoder = CbcFileEncoder(file, unitRefs)
+      encoder.generate(out)
+      if (env.enabled(LogCbcFileStats)) {
+        encoder.printStats(xscala.io.stdout)
+      }
+    }
+    Option.when(unitRefs.methods.nonEmpty)(unitRefs).foreach(writeObjectFile)
+  }
+
+  /** The object file is an addition to the `.cbc`, written only when the unit
+    * actually has machine-code methods.
+    */
   private def writeObjectFile(unitRefs: AotUnitRefs): Unit = {
     val cbcPath = getOutputCbcPath
     val name = cbcPath.name.stripSuffix(".cbc")
@@ -549,10 +570,10 @@ object CangjieMain {
     xiEnv.config.setEquation2("CPURequirements", xiEnv.config.equation("CompilerCPURequirements"))
 
     if (targetArch == CBC) {
-      val unitRefs = O2Env.stage(Stage.CBCFileGenerator) {
+      val cbcFile = O2Env.stage(Stage.CBCFileGenerator) {
         CBCFileGenerator.generate(cbcBuilder, getOutputCbcPath)
       }
-      unitRefs.foreach(writeObjectFile)
+      writeCbcFile(cbcFile)
       xPDB.closeAll()
     } else {
       if (genDwarf) {

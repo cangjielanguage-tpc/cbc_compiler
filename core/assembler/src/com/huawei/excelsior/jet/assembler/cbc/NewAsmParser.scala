@@ -649,11 +649,6 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
 
     private def or(a: Int, b: Int) = a | b
 
-    /** Machine code and CBC bytecode are parsed by different parsers, and the
-      * choice is made by the flag alone: a method is native iff it carries
-      * `MethodFlag.AOT`, and nothing else about the body is needed to decide.
-      * `@flags` is parsed before the body, so the flag is known by then.
-      */
     private var aot = false
 
     override def parse(stream: TokenStream) = stream.consume() match {
@@ -813,7 +808,6 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], ar
     def get(str: String): Label = map.getOrElseUpdate(str, segment.newLabel)
   }
 
-  /** Machine code has no labels in prototype 0, so every lookup is an error. */
   private object NoLabels extends Labels {
     def get(str: String): Label = shouldNotReachHere("label in machine code")
   }

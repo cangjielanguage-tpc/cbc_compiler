@@ -917,7 +917,7 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
       output.putW8(MethodTag.GenericParameters.tag)
       output.putW8(data.genericParameters)
     }
-    data.aotCode.foreach { _ =>
+    if (data.aotCode.nonEmpty) {
       // The body and the reference lists are both object-side, so the method
       // definition only points at them. A machine-code method has no `.cbc`
       // body, so this is also where its references enter the pool.
@@ -925,15 +925,17 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
       output.putW8(MethodTag.AotCode.tag)
       output.putULEB(aot.map(_.defIndex).getOrElse(0))
       writeAotRefs(output, aot.map(_.funcs).getOrElse(IndexedSeq.empty))
-      writeAotRefs(output, IndexedSeq.empty) // globals
-      writeAotRefs(output, IndexedSeq.empty) // types
+      // TODO(S5): globals
+      writeAotRefs(output, IndexedSeq.empty)
+      // TODO(S4): types
+      writeAotRefs(output, IndexedSeq.empty)
     }
     output.putW8(MethodTag.Nothing.tag)
   }
 
   private def writeAotRefs(output: DataOutput, refs: IndexedSeq[AotUnitRefs.Entry]): Unit = {
     output.putULEB(refs.length)
-    refs.foreach { entry =>
+    for (entry <- refs) {
       output.putULEB(methodRefs.add(entry.reference))
       output.putULEB(entry.index)
     }
