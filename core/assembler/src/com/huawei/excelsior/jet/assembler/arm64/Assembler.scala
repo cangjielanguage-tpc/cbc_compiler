@@ -327,30 +327,6 @@ class Assembler extends AsmEmitter.WithLiterals {
   def adr(rd: IRegister.X, target: Symbol): Unit =
     emit(new Fixups.MovAddr(rd, target))
 
-  /** Load a `slot_table` entry into `ip1`, so that `blr ip1` reaches it. */
-  def fuhSlot(target: Symbol): FuhSlot = {
-    val fixup = new Fixups.FuhSlot(target)
-    addFixup(fixup)
-    fixup
-  }
-
-  /** Emit the trampoline the slots of a unit start out pointing at. */
-  def universalTrampoline(slotTable: Symbol): Unit =
-    addFixup(new UniversalTrampolineArm64(slotTable))
-
-  /** Emit one trampoline stub: `movz x9, index`, then `b` to the trampoline
-    * `toTrampoline` bytes further on, with the index handed over in `x9`.
-    *
-    * `movz` is one instruction as long as the index fits 16 bits, which the
-    * scaled load offset of a slot caps at 2047; the branch offset counts from
-    * the branch itself.
-    */
-  def trampolineStub(index: Int, toTrampoline: Int): Unit = {
-    require((index & ~0xffff) == 0, "slot index must fit MOVZ")
-    emit(Bits.movz(X9, ShiftedImm16.encode(index, W64)))
-    emit(Bits.b_bl(toTrampoline - 4, link = false))
-  }
-
   /** Getting 32-bit offset in segment via two move instructions. */
   def movOffs32InMethod(dst: IRegister, target: Label): Unit =
     emit(new Fixups.MovOffs32InMethod(dst, target))
@@ -467,6 +443,16 @@ class Assembler extends AsmEmitter.WithLiterals {
 
   def tbz (rt: IRegister, imm: Int, label: Label): Unit = emit(new Fixups.TestBranch(false, rt, imm, label))
   def tbnz(rt: IRegister, imm: Int, label: Label): Unit = emit(new Fixups.TestBranch(true, rt, imm, label))
+
+  ////////////////////////////////////////////////////////////////////////////////
+  // AOT support
+
+  /** Load a `slot_table` entry into `ip1`, so that `blr ip1` reaches it. */
+  def fuhSlot(target: Symbol): FuhSlot = {
+    val fixup = new Fixups.FuhSlot(target)
+    addFixup(fixup)
+    fixup
+  }
 
   ////////////////////////////////////////////////////////////////////////////////
   // Floating point instructions

@@ -151,9 +151,8 @@ object CbcFileObjectWriter {
       * Each body is already an emitted segment, appended verbatim; appending
       * rebases its labels, so the fixups it carries stay correct.
       *
-      * The stubs follow each other with no alignment between them, so that one
-      * stub reaches the trampoline by a fixed distance the writer knows while
-      * emitting it.
+      * The stubs follow each other with no alignment between them, so that the
+      * trampoline they all branch to directly follows the last one.
       */
     private def writeText(): ContentSection = {
       val asm = MachineEmitter(arch)
@@ -172,11 +171,15 @@ object CbcFileObjectWriter {
       asm.alignCode(CodeAlignment)
       val trampLabel = asm.newBoundLabel
       val stubSize = asm.trampolineStubSize
+      // Every stub branches to the trampoline that directly follows the last
+      // one, so the label has to be created before the first stub but bound
+      // after it.
+      val trampolineLabel = asm.newLabel
       for (slot <- 0 until funcCount) {
-        asm.trampolineStub(slot, (funcCount - slot) * stubSize)
+        asm.trampolineStub(slot, trampolineLabel)
       }
 
-      val trampolineLabel = asm.newBoundLabel
+      asm.bind(trampolineLabel)
       asm.universalTrampoline(refs.slotTable)
       // The label marks the trampoline's end, so that its size stays its own
       // rather than growing to the alignment padding that follows.
@@ -208,8 +211,8 @@ object CbcFileObjectWriter {
       trampTableSymbol = new Symbol("tramp_table", Binding.Local, SymbolType.Object, size = funcCount * stubSize.toLong)
       text.defineSymbolAt(trampTableSymbol, trampLabel.position)
 
-      // Nothing branches here by name -- a stub reaches it by distance -- but
-      // the symbol is what makes the trampoline visible in a disassembly.
+      // Nothing branches here by name, but the symbol is what makes the
+      // trampoline visible in a disassembly.
       universalTrampolineSymbol = new Symbol("universal_trampoline", Binding.Local, SymbolType.Func,
         size = trampolineEnd.position - trampolineLabel.position)
       text.defineSymbolAt(universalTrampolineSymbol, trampolineLabel.position)

@@ -46,6 +46,8 @@ private[cbc] trait MachineEmitter {
   final def tearDown(): Segment = gen.tearDown()
   final def freeze(): Unit = gen.freeze()
   final def newBoundLabel: Label = gen.newBoundLabel
+  final def newLabel: Label = gen.newLabel
+  final def bind(label: Label): Unit = gen.bind(label)
   final def alignStart(alignment: Int): Unit = gen.alignStart(alignment)
   final def alignCode(alignment: Int): Unit = gen.alignCode(alignment)
   final def appendCode(code: Segment): Unit = gen.appendCode(code)
@@ -65,13 +67,9 @@ private[cbc] trait MachineEmitter {
   /** Emit one trampoline stub, so that a slot starts out pointing at it.
     *
     * The stub hands `index` to the unit's universal trampoline in a scratch
-    * register and branches to it; `toTrampoline` is the distance from the start
-    * of the stub to the trampoline, which directly follows the last stub. Both
-    * instructions are emitted as fixed-size bytes rather than through a fixup,
-    * because a slot's trampoline is a fixed stride away and a relaxation or a
-    * relocation would break that stride.
+    * register and branches to `trampoline`, which follows the last stub.
     */
-  def trampolineStub(index: Int, toTrampoline: Int): Unit
+  def trampolineStub(index: Int, trampoline: Label): Unit
 
   /** Emit the trampoline every stub of a unit branches to.
     *

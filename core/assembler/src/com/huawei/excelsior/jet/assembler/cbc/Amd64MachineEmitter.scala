@@ -9,10 +9,10 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.jet.assembler.Symbol
+import com.huawei.excelsior.jet.assembler.{Label, Symbol}
+import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler, Trampolines}
 import com.huawei.excelsior.jet.assembler.amd64.GPR
 import com.huawei.excelsior.jet.assembler.amd64.GPR.{RBP, RSP}
-import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler}
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR
 
 /** amd64 implementation of [[MachineEmitter]].
@@ -34,12 +34,12 @@ private final class Amd64MachineEmitter extends MachineEmitter {
 
   override def call(symbol: Symbol): Unit = gen.call(symbol)
 
-  override def trampolineStubSize: Int = Amd64MachineEmitter.TrampolineStubSize
+  override def trampolineStubSize: Int = Trampolines.StubSize
 
-  override def trampolineStub(index: Int, toTrampoline: Int): Unit =
-    gen.trampolineStub(index, toTrampoline)
+  override def trampolineStub(index: Int, trampoline: Label): Unit =
+    Trampolines.stub(gen, index, trampoline)
 
-  override def universalTrampoline(slotTable: Symbol): Unit = gen.universalTrampoline(slotTable)
+  override def universalTrampoline(slotTable: Symbol): Unit = Trampolines.universal(gen, slotTable)
 
   /** `RBP` is callee-saved, so it is the one register the frame must preserve;
     * pushing it also moves the stack pointer from 8 mod 16 to 0 mod 16.
@@ -63,12 +63,4 @@ private final class Amd64MachineEmitter extends MachineEmitter {
   override def callSlot(target: Symbol): Unit = gen.fuhSlot(target)
 
   override protected def move(dst: GPR, src: GPR): Unit = gen.mov(dst, src)
-}
-
-private object Amd64MachineEmitter {
-
-  /** `mov eax, index` then `jmp trampoline`, which matches
-    * `AOT_TRAMP_SIZE` in the engine.
-    */
-  val TrampolineStubSize = 10
 }

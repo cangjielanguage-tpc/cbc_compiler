@@ -9,8 +9,8 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.jet.assembler.Symbol
-import com.huawei.excelsior.jet.assembler.arm64.Assembler
+import com.huawei.excelsior.jet.assembler.{Label, Symbol}
+import com.huawei.excelsior.jet.assembler.arm64.{Assembler, Trampolines}
 import com.huawei.excelsior.jet.assembler.arm64.Arg.M
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP1, LR, SP, X29}
@@ -73,18 +73,10 @@ private final class Arm64MachineEmitter extends MachineEmitter {
 
   override protected def move(dst: X, src: X): Unit = gen.mov(dst, src)
 
-  override def trampolineStubSize: Int = Arm64MachineEmitter.TrampolineStubSize
+  override def trampolineStubSize: Int = Trampolines.StubSize
 
-  override def trampolineStub(index: Int, toTrampoline: Int): Unit =
-    gen.trampolineStub(index, toTrampoline)
+  override def trampolineStub(index: Int, trampoline: Label): Unit =
+    Trampolines.stub(gen, index, trampoline)
 
-  override def universalTrampoline(slotTable: Symbol): Unit = gen.universalTrampoline(slotTable)
-}
-
-private object Arm64MachineEmitter {
-
-  /** `movz x9, index` then `b trampoline`, which matches `AOT_TRAMP_SIZE` in
-    * the engine.
-    */
-  val TrampolineStubSize = 8
+  override def universalTrampoline(slotTable: Symbol): Unit = Trampolines.universal(gen, slotTable)
 }
