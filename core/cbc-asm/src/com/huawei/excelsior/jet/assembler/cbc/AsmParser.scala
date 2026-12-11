@@ -10,6 +10,7 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Environment.TARGET_CPU_ARCH
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
+import com.huawei.excelsior.jet.assembler.objfile.AotObjectWriter
 import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler
 import com.huawei.excelsior.objfile.elf.Elf64Writer
 import xscala.io.{DataOutput, stderr, stdout}
@@ -80,7 +81,7 @@ object AsmParser {
     // one orchestrator: the object is an addition to the `.cbc`, not a
     // replacement, and folding them together is a later cleanup.
     if (hasAotMethods(cbcFile)) {
-      val objectFile = CbcFileObjectWriter.write(unitRefs, parser.foreignSymbols, TARGET_CPU_ARCH)
+      val objectFile = AotObjectWriter.write(unitRefs, parser.foreignSymbols, TARGET_CPU_ARCH)
       Using.resource(DataOutput.fromFile(constructObjectPath(inputPath.toString))) { out =>
         Elf64Writer.writeTo(objectFile, out)
       }

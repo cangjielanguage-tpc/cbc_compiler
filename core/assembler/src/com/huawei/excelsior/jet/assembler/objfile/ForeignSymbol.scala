@@ -6,7 +6,7 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.jet.assembler.cbc
+package com.huawei.excelsior.jet.assembler.objfile
 
 import com.huawei.excelsior.jet.assembler.Symbol
 

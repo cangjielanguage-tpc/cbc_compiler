@@ -9,8 +9,8 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.jet.assembler.{Label, Symbol}
-import com.huawei.excelsior.jet.assembler.amd64.{AddrMode, Assembler, Trampolines}
+import com.huawei.excelsior.jet.assembler.Symbol
+import com.huawei.excelsior.jet.assembler.amd64.Assembler
 import com.huawei.excelsior.jet.assembler.amd64.GPR
 import com.huawei.excelsior.jet.assembler.amd64.GPR.{RBP, RSP}
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR
@@ -29,17 +29,7 @@ private final class Amd64MachineEmitter extends MachineEmitter {
 
   override def arch: Arch = Arch.AMD64
 
-  override def leaArg(symbol: Symbol, index: Int): Unit =
-    gen.lea(conv.intArgs(index), AddrMode.M(symbol))
-
   override def call(symbol: Symbol): Unit = gen.call(symbol)
-
-  override def trampolineStubSize: Int = Trampolines.StubSize
-
-  override def trampolineStub(index: Int, trampoline: Label): Unit =
-    Trampolines.stub(gen, index, trampoline)
-
-  override def universalTrampoline(slotTable: Symbol): Unit = Trampolines.universal(gen, slotTable)
 
   /** `RBP` is callee-saved, so it is the one register the frame must preserve;
     * pushing it also moves the stack pointer from 8 mod 16 to 0 mod 16.

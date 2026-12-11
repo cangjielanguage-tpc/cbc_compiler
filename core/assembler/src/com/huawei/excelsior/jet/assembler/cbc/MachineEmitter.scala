@@ -11,6 +11,7 @@ package com.huawei.excelsior.jet.assembler.cbc
 import com.huawei.excelsior.common.Arch
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BytecodeReferenceSymbol, MethodReference}
 import com.huawei.excelsior.jet.assembler.cbc.Register.IR
+import com.huawei.excelsior.jet.assembler.objfile.ForeignSymbol
 import com.huawei.excelsior.jet.assembler.{AsmEmitter, Label, Segment, Symbol}
 
 import scala.collection.mutable
@@ -53,30 +54,8 @@ private[cbc] trait MachineEmitter {
   final def appendCode(code: Segment): Unit = gen.appendCode(code)
   final def emitData(e: Segment => Unit): Unit = gen.emitData(e)
 
-  /** Load the address of `symbol` into argument register `index`, counted in
-    * the platform's integer ABI order (0 is CBC `IR1`, the first argument).
-    */
-  def leaArg(symbol: Symbol, index: Int): Unit
-
   /** Call `symbol` through the platform's inter-module call sequence. */
   def call(symbol: Symbol): Unit
-
-  /** Size of one trampoline stub, in bytes. */
-  def trampolineStubSize: Int
-
-  /** Emit one trampoline stub, so that a slot starts out pointing at it.
-    *
-    * The stub hands `index` to the unit's universal trampoline in a scratch
-    * register and branches to `trampoline`, which follows the last stub.
-    */
-  def trampolineStub(index: Int, trampoline: Label): Unit
-
-  /** Emit the trampoline every stub of a unit branches to.
-    *
-    * It reads `slot_table[index]` and jumps to the code address of the handle
-    * it finds; the index arrives in the scratch register the stub used.
-    */
-  def universalTrampoline(slotTable: Symbol): Unit
 
   /** Enter the method's frame.
     *

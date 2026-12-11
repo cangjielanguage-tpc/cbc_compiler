@@ -6,26 +6,26 @@
  * See https://cangjie-lang.cn/pages/LICENSE for license information.
  */
 
-package com.huawei.excelsior.jet.assembler.cbc
+package com.huawei.excelsior.jet.assembler.objfile
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
-import com.huawei.excelsior.jet.assembler.objfile.{AotUnitRefs, SegmentAdapter}
-import com.huawei.excelsior.jet.assembler.{Segment, Symbol as AsmSymbol}
+import com.huawei.excelsior.jet.assembler.{amd64, arm64, AsmEmitter, Label, Segment, Symbol as AsmSymbol}
 import com.huawei.excelsior.objfile.elf.{Amd64Relocation, Arm64Relocation, Elf64Relocation}
-import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSection, ObjectFile, SectionKind, Symbol, SymbolType}
+import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSection, ObjectFile, SectionKind, Symbol,
+  SymbolType}
 
 /** Writes the object file that accompanies a `.cbc`.
   *
   * The two files describe one unit from opposite sides: the `.cbc` carries the
   * interpreted methods and the symbolic references, the object carries the
-  * machine code of the methods flagged [[MethodFlag.AOT]] plus the tables the
-  * interpreter needs to bind them. Neither is complete without the other, so
-  * the writer is a sibling of [[CbcFileEncoder]] rather than part of it -- see
+  * machine code of the methods marked as native plus the tables the interpreter
+  * needs to bind them. Neither is complete without the other, so the writer is a
+  * sibling of the `.cbc` encoder rather than part of it -- see
   * `docs/design/aot-codegen.md`.
   *
-  * The unit is identified by the fingerprint it declares in the `.cbc`
-  * header, which the runtime matches the loaded file by.
+  * Nothing here knows about the `.cbc` format: the writer is handed the unit's
+  * references, the bodies, and the foreign names the bodies call, and knows the
+  * layout the runtime expects.
   *
   * The tables are written at their real size, filled as far as
   * [[AotUnitRefs]] knows them: direct calls are numbered, the remaining tables
@@ -33,7 +33,7 @@ import com.huawei.excelsior.objfile.{Binding, BssSection, BySymbol, ContentSecti
   * the layout is exercised from the first object rather than from the first
   * table.
   */
-object CbcFileObjectWriter {
+object AotObjectWriter {
 
   /** Field offsets inside the descriptor, and the size of the fixed part
     * before the fingerprint is inlined right behind it.
@@ -155,7 +155,7 @@ object CbcFileObjectWriter {
       * trampoline they all branch to directly follows the last one.
       */
     private def writeText(): ContentSection = {
-      val asm = MachineEmitter(arch)
+      val asm = newAssembler()
       asm.setUp(new Segment)
       asm.alignStart(CodeAlignment)
       val tableLabel = asm.newBoundLabel
@@ -170,28 +170,21 @@ object CbcFileObjectWriter {
 
       asm.alignCode(CodeAlignment)
       val trampLabel = asm.newBoundLabel
-      val stubSize = asm.trampolineStubSize
       // Every stub branches to the trampoline that directly follows the last
       // one, so the label has to be created before the first stub but bound
       // after it.
       val trampolineLabel = asm.newLabel
-      for (slot <- 0 until funcCount) {
-        asm.trampolineStub(slot, trampolineLabel)
-      }
+      stubs(asm, funcCount, trampolineLabel)
 
       asm.bind(trampolineLabel)
-      asm.universalTrampoline(refs.slotTable)
+      universalTrampoline(asm, refs.slotTable)
       // The label marks the trampoline's end, so that its size stays its own
       // rather than growing to the alignment padding that follows.
       val trampolineEnd = asm.newBoundLabel
 
       asm.alignCode(CodeAlignment)
       val initLabel = asm.newBoundLabel
-      asm.prologue()
-      asm.leaArg(descriptorRef, 0)
-      asm.leaArg(linkRef, 1)
-      asm.call(registrarRef)
-      asm.ret()
+      emitInitStub(asm, descriptorRef, linkRef, registrarRef)
       asm.freeze()
 
       val segment = asm.tearDown()
@@ -208,7 +201,10 @@ object CbcFileObjectWriter {
       defTableSymbol = new Symbol("def_table", Binding.Local, SymbolType.Object, size = defCount * 4L)
       text.defineSymbolAt(defTableSymbol, tableLabel.position)
 
-      trampTableSymbol = new Symbol("tramp_table", Binding.Local, SymbolType.Object, size = funcCount * stubSize.toLong)
+      // The stubs run back to back, so the table's extent is exactly the gap
+      // between the two labels around them.
+      trampTableSymbol = new Symbol("tramp_table", Binding.Local, SymbolType.Object,
+        size = trampolineLabel.position - trampLabel.position)
       text.defineSymbolAt(trampTableSymbol, trampLabel.position)
 
       // Nothing branches here by name, but the symbol is what makes the
@@ -217,10 +213,10 @@ object CbcFileObjectWriter {
         size = trampolineEnd.position - trampolineLabel.position)
       text.defineSymbolAt(universalTrampolineSymbol, trampolineLabel.position)
 
-      val initStub = new Symbol(InitStub, Binding.Local, SymbolType.Func, size = segment.length - initLabel.position)
-      text.defineSymbolAt(initStub, initLabel.position)
-      adapter.bind(initStubRef, initStub)
-      initStubSymbol = initStub
+      initStubSymbol = new Symbol(InitStub, Binding.Local, SymbolType.Func,
+        size = segment.length - initLabel.position)
+      text.defineSymbolAt(initStubSymbol, initLabel.position)
+      adapter.bind(initStubRef, initStubSymbol)
       text
     }
 
@@ -229,8 +225,8 @@ object CbcFileObjectWriter {
       * Zero at load, hence `.bss`. `slot_table` and `tramp_table` share
       * `func_count`, so the two always stay index-compatible.
       *
-      * `slot_table` comes first for tidiness: [[com.huawei.excelsior.jet.assembler.fixups.FuhSlot FuhSlot]] bakes the slot offset
-      * relative to the symbol, which the linker adds, so the table may sit
+      * `slot_table` comes first for tidiness: a slot is addressed relative to
+      * the table's symbol, which the linker adds, so the table may sit
       * anywhere in `.bss`.
       */
     private def writeBss(): BssSection = {
@@ -308,6 +304,35 @@ object CbcFileObjectWriter {
       segment.putZeroes(AddrSize)
       val initArray = adapter.addContent(file, ".init_array", SectionKind.InitArray, segment)
       initArray.reloc(0, abs64, BySymbol(initStubSymbol), 0)
+    }
+
+    private def newAssembler(): AsmEmitter = arch match {
+      case Arch.AMD64 => new amd64.Assembler
+      case Arch.ARM64 => new arm64.Assembler
+      case other => throw new IllegalArgumentException(s"no assembler for $other")
+    }
+
+    /** The stubs of `tramp_table`, which differ by arch; each one is a couple
+      * of instructions, so they are written by the arch packages rather than
+      * abstracted over.
+      */
+    private def stubs(asm: AsmEmitter, count: Int, trampoline: Label): Unit = asm match {
+      case a: amd64.Assembler => for (slot <- 0 until count) amd64.Trampolines.stub(a, slot, trampoline)
+      case a: arm64.Assembler => for (slot <- 0 until count) arm64.Trampolines.stub(a, slot, trampoline)
+      case other => throw new IllegalArgumentException(s"no trampoline stub for $other")
+    }
+
+    private def universalTrampoline(asm: AsmEmitter, slotTable: AsmSymbol): Unit = asm match {
+      case a: amd64.Assembler => amd64.Trampolines.universal(a, slotTable)
+      case a: arm64.Assembler => arm64.Trampolines.universal(a, slotTable)
+      case other => throw new IllegalArgumentException(s"no universal trampoline for $other")
+    }
+
+    private def emitInitStub(asm: AsmEmitter, descriptor: AsmSymbol, link: AsmSymbol,
+                             registrar: AsmSymbol): Unit = asm match {
+      case a: amd64.Assembler => amd64.InitStub.emit(a, descriptor, link, registrar)
+      case a: arm64.Assembler => arm64.InitStub.emit(a, descriptor, link, registrar)
+      case other => throw new IllegalArgumentException(s"no init stub for $other")
     }
 
     private def pc32: Elf64Relocation = arch match {

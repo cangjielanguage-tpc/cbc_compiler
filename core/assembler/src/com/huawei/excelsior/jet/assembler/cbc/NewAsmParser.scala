@@ -26,6 +26,7 @@ import com.huawei.excelsior.jet.assembler.cbc.isa12.Assembler.{LoadAccessKind, S
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessAnalyzer
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Assembler
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Assembler.FloatMathOperaions
+import com.huawei.excelsior.jet.assembler.objfile.ForeignSymbol
 import com.huawei.excelsior.jet.assembler.{AsmType, Label, Segment, Width}
 import com.huawei.excelsior.jet.codeemitter.BranchOp
 import com.huawei.excelsior.jet.util.ScalaCollections

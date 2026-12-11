@@ -9,8 +9,8 @@
 package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.Arch
-import com.huawei.excelsior.jet.assembler.{Label, Symbol}
-import com.huawei.excelsior.jet.assembler.arm64.{Assembler, Trampolines}
+import com.huawei.excelsior.jet.assembler.Symbol
+import com.huawei.excelsior.jet.assembler.arm64.Assembler
 import com.huawei.excelsior.jet.assembler.arm64.Arg.M
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP1, LR, SP, X29}
@@ -30,8 +30,6 @@ private final class Arm64MachineEmitter extends MachineEmitter {
   override protected def conv: CallConv[X] = new Arm64CallConv
 
   override def arch: Arch = Arch.ARM64
-
-  override def leaArg(symbol: Symbol, index: Int): Unit = gen.adr(conv.intArgs(index), symbol)
 
   override def call(symbol: Symbol): Unit = gen.bl(symbol)
 
@@ -72,11 +70,4 @@ private final class Arm64MachineEmitter extends MachineEmitter {
   }
 
   override protected def move(dst: X, src: X): Unit = gen.mov(dst, src)
-
-  override def trampolineStubSize: Int = Trampolines.StubSize
-
-  override def trampolineStub(index: Int, trampoline: Label): Unit =
-    Trampolines.stub(gen, index, trampoline)
-
-  override def universalTrampoline(slotTable: Symbol): Unit = Trampolines.universal(gen, slotTable)
 }
