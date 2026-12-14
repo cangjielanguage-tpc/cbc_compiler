@@ -397,6 +397,18 @@ class SignatureSuite extends CompilerSuite with ScalaCheckPropertyChecks with Ty
     }
   }
 
+  test("PackedTuple detects type variables in its elements") {
+    val signature = PackedTuple(Seq(LocalTypeVariable(1)))
+    signature.containsTypeVariables shouldBe true
+    PackedTuple(Seq(Int32)).containsTypeVariables shouldBe false
+  }
+
+  test("OptionLikeEnum detects type variables in its payload") {
+    val signature = OptionLikeEnum("S", Seq(Unit), InstantiatedReference("C", Seq(ClassTypeVariable(1))))
+    signature.containsTypeVariables shouldBe true
+    OptionLikeEnum("S", Seq(Unit), CangjieReference("C")).containsTypeVariables shouldBe false
+  }
+
   test("variable-free SignatureType is not changed by instantiate") {
     forAll(genSig(3), genInstantiationParams) { (x: SignatureType, params: (Seq[SignatureType], Seq[SignatureType])) =>
       whenever(!x.containsTypeVariables) {

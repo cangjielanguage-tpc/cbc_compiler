@@ -361,9 +361,10 @@ sealed abstract class SignatureType extends Signature {
     case sig: ArraySlice        => sig.elemType.containsTypeVariables
     case sig: CangjieArray      => sig.elemType.containsTypeVariables
     case sig: VArray            => sig.elemType.containsTypeVariables
-    case _: PackedTuple => false
-    case sig: Tuple => sig.params exists (_.containsTypeVariables)
+    case sig: PackedTuple       => sig.params.exists(_.containsTypeVariables)
+    case sig: Tuple             => sig.params.exists(_.containsTypeVariables)
     case sig: SignatureType.Box => sig.base.containsTypeVariables
+    case sig: OptionLikeEnum    => sig.params.exists(_.containsTypeVariables) || sig.someType.containsTypeVariables
     case sig: CangjieEnum       => sig.params exists (_.containsTypeVariables)
     case _: Primitive | BString | _: JavaArray | _: JBCReference | _: CangjieReference | _: Record => false
     case sig: CPointer          => sig.pointee match {
