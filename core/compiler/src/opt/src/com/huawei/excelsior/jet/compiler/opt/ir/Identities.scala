@@ -98,6 +98,10 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
       // No constant folding for phies, it is covered with other optimizations
       false
 
+    case MathIntrinsic(k) if k.typeKind == symlevel.TypeKind.HALF =>
+      // Float16 intrinsics are computed at run time, no constant folding
+      false
+
     case ValueConvert(U64, F32, LConst(v)) if v <= 0 => false // no converters yet
     case ValueConvert(U64, F64, LConst(v)) if v <= 0 => false // no converters yet
     case ValueConvert(F32, U64, _) | ValueConvert(F64, U64, _) => false // no converters yet
@@ -434,6 +438,7 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
         case F_ABS    => FConst(math.abs(fArg))
         case D_ATAN2  => DConst(math.atan2(dL, dR))
         case D_POW    => DConst(math.pow(dL, dR))
+        case F_POW    => FConst(math.pow(fL.toDouble, fR.toDouble).toFloat)
         case D_REM1   => DConst(math.IEEEremainder(dL, dR))
         case D_REM    => DConst(dL % dR)
         case F_REM    => FConst(fL % fR)
@@ -441,12 +446,23 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
         case D_LOG2   => DConst(math.log(dArg) / math.log(2.0))
         case D_EXP2   => DConst(math.pow(2.0, dArg))
         case D_TRUNC  => DConst(if (dArg < 0) math.ceil(dArg) else math.floor(dArg))
+        case F_SIN    => FConst(math.sin(fArg.toDouble).toFloat)
+        case F_COS    => FConst(math.cos(fArg.toDouble).toFloat)
+        case F_LOG    => FConst(math.log(fArg.toDouble).toFloat)
+        case F_CEIL   => FConst(math.ceil(fArg).toFloat)
+        case F_FLOOR  => FConst(math.floor(fArg).toFloat)
+        case F_LOG10  => FConst(math.log10(fArg.toDouble).toFloat)
+        case F_LOG2   => FConst((math.log(fArg.toDouble) / math.log(2.0)).toFloat)
+        case F_EXP    => FConst(math.exp(fArg.toDouble).toFloat)
+        case F_EXP2   => FConst(math.pow(2.0, fArg.toDouble).toFloat)
+        case F_TRUNC  => FConst((if (fArg < 0) math.ceil(fArg) else math.floor(fArg)).toFloat)
       }
     }
 
     @annotation.strictfp
     private def apply(x: PowI): Node = x match {
       case PowI(DConst(base), LConst(exp)) => DConst(math.pow(base, exp.toDouble))
+      case PowI(FConst(base), LConst(exp)) => FConst(math.pow(base.toDouble, exp.toDouble).toFloat)
       case _ => x
     }
 

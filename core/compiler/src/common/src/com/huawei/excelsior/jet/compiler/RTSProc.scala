@@ -377,4 +377,7 @@ enum RTSProc {
   case JR_exp2
   case JR_trunc
   ///////////////////////////////
+
+  // Marker for CBC intrinsics without a callable RTS procedure.
+  case CJ_Stub
 }
