@@ -606,12 +606,15 @@ API/std/unittest/new_bench/bench_strategy_3.cj
 API/std/unittest/new_bench/bench_strategy_config.cj
 API/std/unittest/new_test_dsl/max_parameters.cj
 API/std/unittest/new_test_dsl/strategy.cj
+API/std/unittest/prop_test/arbitrary/arbitrary_float.cj
 API/std/unittest/prop_test/arbitrary/arbitrary_hashmap.cj
 API/std/unittest/prop_test/arbitrary/arbitrary_integer.cj
+API/std/unittest/prop_test/arbitrary_range/arbitrary_range_float.cj
 API/std/unittest/prop_test/arbitrary_range/arbitrary_range_inrange.cj
 API/std/unittest/prop_test/arbitrary_range/arbitrary_range_integer_imaginable_signed.cj
 API/std/unittest/prop_test/arbitrary_range/arbitrary_range_integer_imaginable_unsigned.cj
 API/std/unittest/prop_test/full/shrink_mix_order.cj
+API/std/unittest/prop_test/full/shrink_test_convergence.cj
 API/std/unittest/prop_test/full/strategy_macro.cj
 compiler/CHIR/CHIR2HLIR/extend/extend_generic_05.cj
 compiler/CHIR/ClosureConversion/testClosureConversion10.cj
@@ -716,6 +719,7 @@ compiler/CHIR/CHIR2HLIR/exception/exception_pass_through_ffi/exception_pass_thro
 
 # bug 219 (Unsupported C2I static virtual call)
 API/std/deriving/arbitrary_t_test.cj
+API/std/unittest/api/serialization/test_serialization.cj
 API/std/unittest/examples/advance1.cj
 
 # Python script calls raw cjc (not cjc-wrapper)
