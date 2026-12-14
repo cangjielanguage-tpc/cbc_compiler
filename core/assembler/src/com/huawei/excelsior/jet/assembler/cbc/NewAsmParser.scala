@@ -1444,7 +1444,7 @@ private object InstructionParser {
   instr("lea.g") { (a, s) => a.leaGeneric(s.ireg, s.ireg, s.ireg, s.field) }
   instr("lea.static") { (a, s) => a.leaStatic(s.ireg, s.ireg, fieldPath(s)) }
   instr("lea.box") { (a, s) => a.leaBox(s.ireg, s.ireg) }
-  instr("lea.cforeign") { (a, s) => a.lea_cforeign(s.ireg, s.method) }
+  instr("lea.cfunc") { (a, s) => a.lea_cfunc(s.ireg, s.method) }
   instr("copy") { (a, s) => a.copy(s.ireg, s.ireg, s.ireg, s.ireg, s.tpe) }
   instr("copy.g") { (a, s) => a.copy(s.ireg, s.ireg, s.ireg, s.ireg, s.ireg) }
   instr("copy.local")      { (a, s) => a.copyLocal(s.ireg, s.ireg, s.tpe) }
