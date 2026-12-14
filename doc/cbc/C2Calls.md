@@ -308,6 +308,26 @@ resolve at run time: the callee is native code in another shared object and the
 linker already knows it. The object still names it as an undefined global
 symbol, so `ld` records the dependency.
 
+### Limitations
+
+TODO: this call is not GC safe. Interpreted code reaches a foreign function
+through `engine_i2n_stub`, which saves the C2N context, enters the GC safe
+region, calls the callee and re-raises a pending exception afterwards. Machine
+code goes straight to the symbol, so a collection during a foreign call sees no
+boundary it can account for, and an exception raised by the callee is lost. A
+wrapper between the call site and the callee is needed, and it should be
+`engine_i2n_stub`: the stub restores the C argument registers immediately
+before the callee runs and takes the callee and the thread local data in two
+registers of its own, so machine code can enter it with its arguments already
+in place, without an ectype and without `engine_c_abi_adapter`.
+
+TODO: arguments are integers only, at most four, and are never passed by
+value. `MachineEmitter` moves CBC registers into the C argument registers and
+stops there, so a foreign function that takes a struct or an array by value
+cannot be called. The interpreter has the machinery for it,
+`CallStager::StageForeignStructArg` and `CallStager::StageForeignStructRet`,
+and the I2N thunk carries a note to support structs passed by value.
+
 ## Thread safety
 
 Slot writes are single, aligned, eight byte stores:
