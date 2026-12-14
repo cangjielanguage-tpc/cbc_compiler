@@ -162,6 +162,7 @@ trait ScalesAmd64 extends Scales { self: Universe =>
           case D_REM1 | D_REM | F_REM => 35
           case D_ASIN | D_ACOS | D_EXP | D_POW | F_POW | D_CEIL | D_FLOOR |
                D_LOG10 | D_LOG2 | D_EXP2 | D_TRUNC  => directCallWeight(n.kind.argsCount)
+          case kind => notImplemented(s"$kind math intrinsic on AMD64")
         }
 
       case _: Prefetch => 4

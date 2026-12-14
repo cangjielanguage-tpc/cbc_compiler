@@ -795,6 +795,27 @@ class IdentitiesSuite extends CompilerSuite with Identities with GlobalNodesBuil
     MathIntrinsic(F_SQRT)(fc(4.0f)) should be (fc(math.sqrt(4.0f.toDouble).toFloat))
   }
 
+  test("Float32 math intrinsic identities") {
+    import Java.Lang.MathIntrinsic._
+
+    for ((kind, value, result) <- Seq(
+      (F_SIN,   0.0f,   0.0f),
+      (F_COS,   0.0f,   1.0f),
+      (F_LOG,   1.0f,   0.0f),
+      (F_CEIL, -2.5f,  -2.0f),
+      (F_FLOOR, 2.5f,   2.0f),
+      (F_LOG10, 100.0f, 2.0f),
+      (F_LOG2,  8.0f,   3.0f),
+      (F_EXP,   0.0f,   1.0f),
+      (F_EXP2, -3.0f,   0.125f),
+      (F_TRUNC, -2.5f, -2.0f)
+    )) {
+      MathIntrinsic(kind)(fc(value)) should be (fc(result))
+    }
+
+    MathIntrinsic(F_POW)(fc(9.0f), fc(0.5f)) should be (fc(3.0f))
+  }
+
   test("powi identity") {
     for ((base, exp, res) <- Seq(
       (2.0,  10L, math.pow(2.0, 10.0)),
@@ -804,8 +825,23 @@ class IdentitiesSuite extends CompilerSuite with Identities with GlobalNodesBuil
       PowI(dc(base), lc(exp)) should be (dc(res))
     }
 
+    PowI(dc(2.0), BitFieldExtract.SignExtend(ic(-2))) should be (dc(0.25))
+    PowI(fc(-2.0f), BitFieldExtract.SignExtend(ic(-3))) should be (fc(-0.125f))
+    PowI(fc(2.0f), lc(-2)) should be (fc(0.25f))
+    PowI(fc(2.0f), lc(1L << 32)) should be (fc(Float.PositiveInfinity))
+
     // non-constant base is not folded
     PowI(darg, lc(10)) should not be a [DConst]
+  }
+
+  test("powi with normalized exponent") {
+    val exp = BitFieldExtract.SignExtend(iarg)
+    val x = PowI(farg, exp).asInstanceOf[PowI]
+    x.exp.tpe should be (LongType)
+    x.exp should be (exp)
+
+    val y = PowI(farg, larg).asInstanceOf[PowI]
+    y.exp should be (larg)
   }
 
 }
