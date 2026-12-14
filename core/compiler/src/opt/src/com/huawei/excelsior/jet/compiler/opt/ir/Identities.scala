@@ -86,8 +86,8 @@ trait Identities extends DivByConstMagicNumberComputation with NodeAliases with 
       // sync regions form tree-structure with constant root. Should not be folded.
       false
 
-    case ValueConvert(F16, _, _) | ValueConvert(_, F16, _) =>
-      // no converters yet
+    case _ if node.tpe == HalfType || node.valueArgs.exists(_.isInstanceOf[HConst]) =>
+      // The constant folder does not implement Float16 operations.
       false
 
     case _: UniversalGeneric.ConvertHolder =>

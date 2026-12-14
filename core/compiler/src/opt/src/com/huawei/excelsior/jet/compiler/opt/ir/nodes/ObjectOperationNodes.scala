@@ -1710,7 +1710,7 @@ trait ObjectOperationNodes { self: Universe with Nodes =>
       import AsmType.*
       (accessType: @unchecked) match {
         case I8  | U8  => value.toByte
-        case I16 | F16 => value.toShort
+        case I16       => value.toShort
         case U16       => value.toChar
         case I32 | U32 => value.toInt
         case I64 | U64 => value

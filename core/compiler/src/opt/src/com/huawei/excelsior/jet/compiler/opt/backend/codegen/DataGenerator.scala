@@ -79,13 +79,12 @@ trait DataGenerator { self: Universe with BackEnd =>
 
   /** Convert given values to a sequence of constant bytes. */
   def getConstBytes(size: Int, elemType: AsmType, values: Seq[Long]): Array[Byte] = {
-    import AsmType.{I8, U8, F16, I16, U16, I32, U32, I64, U64}
+    import AsmType.{I8, U8, I16, U16, I32, U32, I64, U64}
     val buf = ByteBuffer(size)
 
     elemType match {
       case I8  | U8  => values foreach (v => buf.putW8 (v.toInt))
-      case F16 | // F16 is implemented with I16
-           I16 | U16 => values foreach (v => buf.putW16(v.toInt))
+      case I16 | U16 => values foreach (v => buf.putW16(v.toInt))
       case I32 | U32 => values foreach (v => buf.putW32(v.toInt))
       case I64 | U64 => values foreach (v => buf.putW64(v))
       case _ => shouldNotReachHere(s"Unexpected element type for const bytes: $elemType")
