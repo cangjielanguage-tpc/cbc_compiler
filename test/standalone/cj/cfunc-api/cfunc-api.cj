@@ -64,6 +64,46 @@ public func bigReturnCallback(a: Int64, b: Int64): BigArgs {
     return result
 }
 
+@C
+public func float32Callback(a: Float32, b: Float32): Float32 {
+    let result = a - 2.0f32 * b
+    println("CBC CFunc: Float32 ${result}")
+    return result
+}
+
+@C
+public func mixedCallback(a: Int64, b: Float64, c: Int64, d: Float64): Float64 {
+    let result = Float64(a) + 2.0 * b + 2.0 * Float64(c) + 4.0 * d
+    println("CBC CFunc: mixed args ${result}")
+    return result
+}
+
+@C
+public func floatIntCallback(a: Float64, b: Float64): Int64 {
+    let result = Int64(a - b)
+    println("CBC CFunc: float args integer return ${result}")
+    return result
+}
+
+@C
+public func floatReturnCallback(): Float64 {
+    println("CBC CFunc: no args float return")
+    return -3.25
+}
+
+@C
+public func mixedStackCallback(
+    a: Int64, b: Int64, c: Int64, d: Int64, e: Int64, f: Int64, g: Int64, h: Int64,
+    x0: Float64, x1: Float64, x2: Float64, x3: Float64, x4: Float64,
+    x5: Float64, x6: Float64, x7: Float64, x8: Float64, x9: Float64): Float64 {
+    let integers = a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f + 7 * g + 8 * h
+    let floats = x0 + 2.0 * x1 + 3.0 * x2 + 4.0 * x3 + 5.0 * x4 +
+                 6.0 * x5 + 7.0 * x6 + 8.0 * x7 + 9.0 * x8 + 10.0 * x9
+    let result = Float64(integers) + floats
+    println("CBC CFunc: mixed stack args ${result}")
+    return result
+}
+
 main(): Int64 {
     println("CBC: calling C")
     let result = unsafe { callInterpretedCallback() }
