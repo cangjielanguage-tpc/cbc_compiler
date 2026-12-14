@@ -3,6 +3,7 @@
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 typedef struct FunctionHandle FunctionHandle;
 
@@ -14,11 +15,15 @@ typedef struct {
 } CbcFunction;
 
 typedef int (*QueryFunction)(CbcFunction*, const char*, const char*, int);
-typedef int64_t (*CallN2I)(FunctionHandle*, ArgsBuffer, size_t);
+typedef int64_t (*CallN2I)(FunctionHandle*, ArgsBuffer, size_t, size_t);
+typedef float (*CallN2IFloat)(FunctionHandle*, ArgsBuffer, size_t, size_t);
+typedef double (*CallN2IDouble)(FunctionHandle*, ArgsBuffer, size_t, size_t);
 
 // Generated wrappers will call engine symbols directly. For now, resolve them from engine .so.
 static QueryFunction queryFunction;
 static CallN2I callN2I;
+static CallN2IFloat callN2IFloat;
+static CallN2IDouble callN2IDouble;
 
 typedef struct {
     int64_t a, b, c, d;
@@ -55,7 +60,7 @@ static int64_t simpleCallbackWrapper(int64_t a, int64_t b)
     FunctionHandle* fuh = queryCallback("simpleCallback", &cachedFuh);
 
     // N2I stub loads arguments from buffer and runs the interpreted function.
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, sizeof(buffer));
+    return fuh == NULL ? 0 : callN2I(fuh, buffer, 2, 0);
 }
 
 // Wrapper for bigCallbackWrapper from Cangjie.
@@ -66,7 +71,7 @@ static int64_t bigCallbackWrapper(BigArgs value, int64_t marker)
     FunctionHandle* fuh = queryCallback("bigCallback", &cachedFuh);
     // Big struct arrives in memory by C ABI. Cangjie ABI passes its address.
     uintptr_t buffer[] = {(uintptr_t)&value, (uintptr_t)marker};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, sizeof(buffer));
+    return fuh == NULL ? 0 : callN2I(fuh, buffer, 2, 0);
 }
 
 // Wrapper for smallCallbackWrapper from Cangjie.
@@ -77,7 +82,7 @@ static int64_t smallCallbackWrapper(SmallArgs value, int64_t marker)
     FunctionHandle* fuh = queryCallback("smallCallback", &cachedFuh);
     // Small struct arrives by value in registers. Cangjie ABI still passes its address.
     uintptr_t buffer[] = {(uintptr_t)&value, (uintptr_t)marker};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, sizeof(buffer));
+    return fuh == NULL ? 0 : callN2I(fuh, buffer, 2, 0);
 }
 
 // Wrapper for stackCallbackWrapper from Cangjie.
@@ -89,9 +94,11 @@ static int64_t stackCallbackWrapper(int64_t a, int64_t b, int64_t c, int64_t d, 
     FunctionHandle* fuh = queryCallback("stackCallback", &cachedFuh);
     // First six slots go into interpreter registers, remaining slots are accessed through TR.
     int64_t buffer[] = {a, b, c, d, e, f, g, h, i, j};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, sizeof(buffer));
+    return fuh == NULL ? 0 : callN2I(fuh, buffer, 6, 0);
 }
 
+// Wrapper for smallReturnCallbackWrapper from Cangjie.
+// It'll be automatically generated for each CBC @C function by cbc-compiler.
 static SmallArgs smallReturnCallbackWrapper(int64_t a, int64_t b)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
@@ -100,11 +107,13 @@ static SmallArgs smallReturnCallbackWrapper(int64_t a, int64_t b)
     // Cangjie ABI returns structs through a hidden first argument, even for small structs.
     uintptr_t buffer[] = {(uintptr_t)&result, (uintptr_t)a, (uintptr_t)b};
     if (fuh != NULL) {
-        callN2I(fuh, buffer, sizeof(buffer));
+        callN2I(fuh, buffer, 3, 0);
     }
     return result;
 }
 
+// Wrapper for bigReturnCallbackWrapper from Cangjie.
+// It'll be automatically generated for each CBC @C function by cbc-compiler.
 static BigArgs bigReturnCallbackWrapper(int64_t a, int64_t b)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
@@ -112,14 +121,78 @@ static BigArgs bigReturnCallbackWrapper(int64_t a, int64_t b)
     BigArgs result = {0};
     uintptr_t buffer[] = {(uintptr_t)&result, (uintptr_t)a, (uintptr_t)b};
     if (fuh != NULL) {
-        callN2I(fuh, buffer, sizeof(buffer));
+        callN2I(fuh, buffer, 3, 0);
     }
     return result;
 }
 
+// Wrapper for float32CallbackWrapper from Cangjie.
+// It'll be automatically generated for each CBC @C function by cbc-compiler.
+static float float32CallbackWrapper(float a, float b)
+{
+    static _Atomic(FunctionHandle*) cachedFuh = NULL;
+    FunctionHandle* fuh = queryCallback("float32Callback", &cachedFuh);
+    // Float32 occupies the low 32 bits of each eight-byte register slot.
+    uint64_t buffer[2] = {0};
+    memcpy(&buffer[0], &a, sizeof(a));
+    memcpy(&buffer[1], &b, sizeof(b));
+    return fuh == NULL ? 0 : callN2IFloat(fuh, buffer, 0, 2);
+}
+
+// Wrapper for mixedCallbackWrapper from Cangjie.
+// It'll be automatically generated for each CBC @C function by cbc-compiler.
+static double mixedCallbackWrapper(int64_t a, double b, int64_t c, double d)
+{
+    static _Atomic(FunctionHandle*) cachedFuh = NULL;
+    FunctionHandle* fuh = queryCallback("mixedCallback", &cachedFuh);
+    // Register banks are packed separately, not in source argument order.
+    uint64_t buffer[] = {(uint64_t)a, (uint64_t)c, 0, 0};
+    memcpy(&buffer[2], &b, sizeof(b));
+    memcpy(&buffer[3], &d, sizeof(d));
+    return fuh == NULL ? 0 : callN2IDouble(fuh, buffer, 2, 2);
+}
+
+// Wrapper for floatIntCallbackWrapper from Cangjie.
+// It'll be automatically generated for each CBC @C function by cbc-compiler.
+static int64_t floatIntCallbackWrapper(double a, double b)
+{
+    static _Atomic(FunctionHandle*) cachedFuh = NULL;
+    FunctionHandle* fuh = queryCallback("floatIntCallback", &cachedFuh);
+    double buffer[] = {a, b};
+    return fuh == NULL ? 0 : callN2I(fuh, buffer, 0, 2);
+}
+
+// Wrapper for floatReturnCallbackWrapper from Cangjie.
+// It'll be automatically generated for each CBC @C function by cbc-compiler.
+static double floatReturnCallbackWrapper(void)
+{
+    static _Atomic(FunctionHandle*) cachedFuh = NULL;
+    FunctionHandle* fuh = queryCallback("floatReturnCallback", &cachedFuh);
+    return fuh == NULL ? 0 : callN2IDouble(fuh, NULL, 0, 0);
+}
+
+// Wrapper for mixedStackCallbackWrapper from Cangjie.
+// It'll be automatically generated for each CBC @C function by cbc-compiler.
+static double mixedStackCallbackWrapper(
+    int64_t a, int64_t b, int64_t c, int64_t d, int64_t e, int64_t f, int64_t g, int64_t h,
+    double x0, double x1, double x2, double x3, double x4,
+    double x5, double x6, double x7, double x8, double x9)
+{
+    static _Atomic(FunctionHandle*) cachedFuh = NULL;
+    FunctionHandle* fuh = queryCallback("mixedStackCallback", &cachedFuh);
+    uint64_t buffer[] = {(uint64_t)a, (uint64_t)b, (uint64_t)c, (uint64_t)d, (uint64_t)e, (uint64_t)f,
+                         0, 0, 0, 0, 0, 0, 0, 0, (uint64_t)g, (uint64_t)h, 0, 0};
+    double floats[] = {x0, x1, x2, x3, x4, x5, x6, x7};
+    memcpy(&buffer[6], floats, sizeof(floats));
+    // Overflow arguments follow source order in the Cangjie ABI tail.
+    memcpy(&buffer[16], &x8, sizeof(x8));
+    memcpy(&buffer[17], &x9, sizeof(x9));
+    return fuh == NULL ? 0 : callN2IDouble(fuh, buffer, 6, 8);
+}
+
 int64_t callInterpretedCallback(void)
 {
-    // Let's pretend this is a callback from Cangjie, obtained by lea.cfunc.
+    // Let's pretend those are callbacks from Cangjie, obtained by lea.cfunc.
     int64_t (*callback)(int64_t, int64_t) = simpleCallbackWrapper;
     int64_t (*bigCallback)(BigArgs, int64_t) = bigCallbackWrapper;
     int64_t (*smallCallback)(SmallArgs, int64_t) = smallCallbackWrapper;
@@ -127,6 +200,13 @@ int64_t callInterpretedCallback(void)
                             int64_t, int64_t, int64_t, int64_t, int64_t) = stackCallbackWrapper;
     SmallArgs (*smallReturnCallback)(int64_t, int64_t) = smallReturnCallbackWrapper;
     BigArgs (*bigReturnCallback)(int64_t, int64_t) = bigReturnCallbackWrapper;
+    float (*float32Callback)(float, float) = float32CallbackWrapper;
+    double (*mixedCallback)(int64_t, double, int64_t, double) = mixedCallbackWrapper;
+    int64_t (*floatIntCallback)(double, double) = floatIntCallbackWrapper;
+    double (*floatReturnCallback)(void) = floatReturnCallbackWrapper;
+    double (*mixedStackCallback)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t,
+                                double, double, double, double, double,
+                                double, double, double, double, double) = mixedStackCallbackWrapper;
 
     printf("C: entered foreign function\n");
     void* engine = dlopen("libcbcengine.so", RTLD_NOW | RTLD_LOCAL);
@@ -144,10 +224,13 @@ int64_t callInterpretedCallback(void)
 
     callN2I = (CallN2I)dlsym(engine, "engine_call_n2i");
     if (callN2I == NULL) {
-        fprintf(stderr, "engine_iregs_only_n2i_call not found: %s\n", dlerror());
+        fprintf(stderr, "engine_call_n2i not found: %s\n", dlerror());
         dlclose(engine);
         return 0;
     }
+
+    callN2IFloat = (CallN2IFloat)dlsym(engine, "engine_call_n2i");
+    callN2IDouble = (CallN2IDouble)dlsym(engine, "engine_call_n2i");
 
     printf("C: calling wrapper\n");
 
@@ -173,7 +256,25 @@ int64_t callInterpretedCallback(void)
     printf("C: big return %" PRId64 ", %" PRId64 ", %" PRId64 ", %" PRId64 "\n",
            bigReturn.a, bigReturn.b, bigReturn.c, bigReturn.d);
 
-    if (bigResult != -103 || smallResult != -26 || stackResult != 385 ||
+    float float32Result = float32Callback(1.5f, -2.25f);
+    printf("C: Float32 returned %.2f\n", (double)float32Result);
+
+    double mixedResult = mixedCallback(11, 1.5, -22, -2.25);
+    printf("C: mixed args returned %.2f\n", mixedResult);
+
+    int64_t floatIntResult = floatIntCallback(12.5, 3.25);
+    printf("C: float args integer return %" PRId64 "\n", floatIntResult);
+
+    double floatReturn = floatReturnCallback();
+    printf("C: no args float return %.2f\n", floatReturn);
+
+    double mixedStackResult = mixedStackCallback(1, 2, 3, 4, 5, 6, 7, 8,
+                                                0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5);
+    printf("C: mixed stack args returned %.2f\n", mixedStackResult);
+
+    if (float32Result != 6.0f || mixedResult != -39.0 || floatIntResult != 9 ||
+        floatReturn != -3.25 || mixedStackResult != 561.5 ||
+        bigResult != -103 || smallResult != -26 || stackResult != 385 ||
         smallReturn.a != 12 || smallReturn.b != -24 ||
         bigReturn.a != 11 || bigReturn.b != -22 || bigReturn.c != -11 || bigReturn.d != 33 ||
         big.a != 11 || big.b != -22 || big.c != 33 || big.d != -44 ||

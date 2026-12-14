@@ -14,5 +14,15 @@ CBC CFunc: small return 12, -24
 C: small return 12, -24
 CBC CFunc: big return 11, -22, -11, 33
 C: big return 11, -22, -11, 33
+CBC CFunc: Float32 6.000000
+C: Float32 returned 6.00
+CBC CFunc: mixed args -39.000000
+C: mixed args returned -39.00
+CBC CFunc: float args integer return 9
+C: float args integer return 9
+CBC CFunc: no args float return
+C: no args float return -3.25
+CBC CFunc: mixed stack args 561.500000
+C: mixed stack args returned 561.50
 CBC: C returned -42
 0
