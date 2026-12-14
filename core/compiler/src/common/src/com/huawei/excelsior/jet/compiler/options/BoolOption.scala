@@ -48,6 +48,7 @@ enum BoolOption(override val isAlias: Boolean,
   case XGenAsserts extends BoolOption(true)
 
   case GenCbcIntrinsics extends BoolOption(false)
+  case CbcOnly extends BoolOption(false)
 
   case IgnoreNumbersInPositionsOutput extends BoolOption(false)
 

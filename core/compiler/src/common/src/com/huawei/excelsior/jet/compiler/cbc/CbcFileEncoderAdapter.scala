@@ -87,7 +87,9 @@ object CbcFileEncoderAdapter {
 
     val (cbcDeps, aotDeps) = allClasses.filter(_.isCangjiePackage).partition(_.isCHIRDef)
     builder.addCbcDeps(cbcDeps.map(_.getName).mkString(":"))
-    if (env.defined(StrOption.AllCbcAOTDeps)) {
+    if (env.enabled(BoolOption.CbcOnly)) {
+      builder.addCbcDeps(aotDeps.map(_.getName).mkString(":"))
+    } else if (env.defined(StrOption.AllCbcAOTDeps)) {
       builder.addAotDeps(env.valueOf(StrOption.AllCbcAOTDeps))
     } else {
       builder.addAotDeps((Option(env.valueOfOrNull(StrOption.CbcAOTDeps)) ++ aotDeps.flatMap(packageToLibName)).mkString(":"))
