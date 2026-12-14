@@ -1307,9 +1307,9 @@ trait ForkedAssembler {
       .bits(_.w4(dst).w4(ti))
   }
 
-  def lea_cforeign(dst: IR, mr: MethodReference): Unit = instr {
+  def lea_cfunc(dst: IR, mr: MethodReference): Unit = instr {
     stream
-      .opc8(Opcode.LeaCForeign)
+      .opc8(Opcode.LeaCFunc)
       .bits(_.w4(analyzer.prim(dst)).w4(0))
       .sym16(mr)
   }
@@ -1579,7 +1579,7 @@ object Assembler {
     case CallInterf
     case CallClosure
     case CallClosureGeneric
-    case LeaCForeign
+    case LeaCFunc
     case CallCFunc
     case CopyLocal
     case CopyToLocal

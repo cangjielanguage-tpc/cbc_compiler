@@ -1171,9 +1171,9 @@ trait CodeGeneratorCBC
         case (IReg(dst), LConst(c)) =>
           asm.movi64(dst, c)
 
-        case (IReg(dst), AddrConst(_, m: Method, 0)) if m.isCangjieForeign =>
+        case (IReg(dst), AddrConst(_, m: Method, 0)) if m.isCangjieForeign || m.isCangjieCFFIWrapper =>
           val mr = asm.adapter.method(new MethodReference(m, MethodReferenceAccessKind.STATIC).getPermanent)
-          asm.lea_cforeign(dst, mr)
+          asm.lea_cfunc(dst, mr)
 
         case (FReg(dst), HConst(bits)) =>
           asm.fmovi16Bits(dst, bits)
