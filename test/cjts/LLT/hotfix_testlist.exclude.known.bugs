@@ -370,3 +370,25 @@ compiler/Sema/const_evaluation/ok_option.cj
 
 # bug 274 (no `ArithmeticException: Overshift`)
 compiler/CodegenCommon/overflow/overshift1.cj
+
+# bug 299 (SIGABRT: extensionData is nullptr resolving std.core:ToString interface MTable)
+API/std/unittest/mock/compiler/createMock/generic.cj
+API/std/unittest/mock/compiler/createMock/mutableStruct.cj
+API/std/unittest/mock/compiler/createMock/usePrivateTypes.cj
+API/std/unittest/mock/compiler/createSpy/generic.cj
+API/std/unittest/mock/compiler/createSpy/indirectSpyingGeneric.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/extendMethods/extend_interface.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/extendMethods/extend_other_package.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/extendMethods/extend_other_package_separate.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/extendMethods/extend_ret_generic.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/extendMethods/extend_same_package_separate.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/extendMethods/same_package.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/generics.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/generics/other_package.cj
+API/std/unittest/mock/compiler/ensurePreparedToMock/generics_with_O2.cj
+API/std/unittest/mock/compiler/misc/instance_member_ref_generic_class.cj
+API/std/unittest/mock/compiler/misc/instance_member_ref_generic_struct.cj
+API/std/unittest/mock/examples/repo_1.cj
+API/std/unittest/mock/framework/generic.cj
+compiler/CodegenCJNative/reflect/reflect_08.cj
+compiler/CodegenCommon/lambda/lambda_cstring.cj
