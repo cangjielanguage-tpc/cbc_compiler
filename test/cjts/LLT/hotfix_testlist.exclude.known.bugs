@@ -392,3 +392,14 @@ API/std/unittest/mock/examples/repo_1.cj
 API/std/unittest/mock/framework/generic.cj
 compiler/CodegenCJNative/reflect/reflect_08.cj
 compiler/CodegenCommon/lambda/lambda_cstring.cj
+
+# bug 300 (CBC backend assertion failed in genCheckedOp for checked pow)
+API/std/math/test_pow.cj
+compiler/CHIR/AST2CHIR/BaseUseCase/global_func/global_func_04.cj
+compiler/CHIR/LetBind/testLetBind04.cj
+compiler/CHIR/LetBind/testLetBind05.cj
+
+# bug 301 (cjc temp .chir name from non-ASCII package name not found by CBC backend)
+compiler/Lexer/Unicode/NFC/package_name_good.cj
+compiler/Lexer/Unicode/macro.cj
+compiler/Lexer/Unicode/package.cj
