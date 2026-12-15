@@ -17,6 +17,7 @@ import com.huawei.excelsior.jet.compiler.TypeProvider
 import com.huawei.excelsior.jet.compiler.abi.ABI
 import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.env
 import com.huawei.excelsior.jet.compiler.cbc.CbcSignatureAdapter.toCbc
+import com.huawei.excelsior.jet.compiler.options.BoolOption.CbcOnly
 import com.huawei.excelsior.jet.compiler.symlevel.MethodReferenceAccessKind.*
 import com.huawei.excelsior.jet.compiler.symlevel.*
 import com.huawei.excelsior.jet.compiler.symlevel.CallKind.CJ_CFUNC
@@ -78,7 +79,7 @@ trait CbcSymbolAdapter extends SymbolAdapter {
       }
       val declaringClass = symbol.method.getDeclaringClass
       val (refType, cparams) = if (declaringClass.isCangjiePackage) {
-        val t = if (symbol.method.getCHIRDef.nonEmpty || symbol.method.isCangjieForeign) {
+        val t = if (env.enabled(CbcOnly) || symbol.method.getCHIRDef.nonEmpty || symbol.method.isCangjieForeign) {
           // Force reference to alt definition (see CbcFileEncoderAdapter.TypeWrapper)
           CbcFileFormat.TypeSignature.ref(CbcFileEncoderAdapter.cbcPackageName(declaringClass.getName))
         } else {
@@ -90,7 +91,7 @@ trait CbcSymbolAdapter extends SymbolAdapter {
         val t = symbol.refType.sigType
         (t.toCbc, genericParams(t))
       }
-      val aotData = symbol.accessKind match {
+      val aotData = if (env.enabled(CbcOnly)) None else symbol.accessKind match {
         case STATIC | SPECIAL | MUT => Option.when(symbol.method.getCHIRDef.isEmpty && !symbol.method.isCangjieForeign)(DirectCallAotData(symbol.method.getExportedName.toString))
         case VIRTUAL | STATIC_VIRTUAL => Option.when(refType.isInstanceOf[CbcFileFormat.AotTypeSignature])(InterfaceCallAotData(symbol.explicitVNum.get)) // TODO: improve if needed
         case _ => notImplemented(symbol.accessKind)
@@ -119,7 +120,7 @@ trait CbcSymbolAdapter extends SymbolAdapter {
       symbol.field match {
         case None => CbcFileFormat.NoneFieldReference(symbol.fieldType.toCbc)
         case Some(field) =>
-          val aot = Option.when(field.getCHIRDef.isEmpty) {
+          val aot = Option.when(!env.enabled(CbcOnly) && field.getCHIRDef.isEmpty) {
             if (field.isStatic) {
               StaticFieldAotData(field.getExportedName.toString)
             } else {
@@ -128,7 +129,7 @@ trait CbcSymbolAdapter extends SymbolAdapter {
           }
           val declaringClass = field.getDeclaringClass
           val refType = if (declaringClass.isCangjiePackage) {
-            if (field.getCHIRDef.nonEmpty) {
+            if (env.enabled(CbcOnly) || field.getCHIRDef.nonEmpty) {
               // Force reference to alt definition (see CbcFileEncoderAdapter.TypeWrapper)
               CbcFileFormat.TypeSignature.ref(CbcFileEncoderAdapter.cbcPackageName(declaringClass.getName))
             } else {
@@ -186,20 +187,20 @@ object CbcSignatureAdapter {
 
     case sig: SignatureType.Record =>
       assert(!asClassType(sig).isUniversalGeneric, s"erased signature type: ${sig.toJETSignature}")
-      if (!sig.symType.isCHIRDef) CbcFileFormat.AotTypeSignature.rec(sig.name, shouldGenerateFst(sig))
-      else CbcFileFormat.TypeSignature.rec(sig.name, shouldGenerateFst(sig))
+      if (env.enabled(CbcOnly) || sig.symType.isCHIRDef) CbcFileFormat.TypeSignature.rec(sig.name, shouldGenerateFst(sig))
+      else CbcFileFormat.AotTypeSignature.rec(sig.name, shouldGenerateFst(sig))
 
     case sig: SignatureType.CangjieReference =>
       assert(!asClassType(sig).isUniversalGeneric, s"erased signature type: ${sig.toJETSignature}")
       adaptFunctional(sig).getOrElse {
-        if (!sig.symType.isCHIRDef) CbcFileFormat.AotTypeSignature.ref(sig.name)
-        else CbcFileFormat.TypeSignature.ref(sig.name)
+        if (env.enabled(CbcOnly) || sig.symType.isCHIRDef) CbcFileFormat.TypeSignature.ref(sig.name)
+        else CbcFileFormat.AotTypeSignature.ref(sig.name)
       }
 
     case sig: SignatureType.InstantiatedType   =>
       adaptFunctional(sig).getOrElse {
-        if (!sig.symType.isCHIRDef) CbcFileFormat.AotTypeSignature(sig.name, sig.instantiatedTypeParameters.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
-        else CbcFileFormat.TypeSignature(sig.name, sig.instantiatedTypeParameters.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
+        if (env.enabled(CbcOnly) || sig.symType.isCHIRDef) CbcFileFormat.TypeSignature(sig.name, sig.instantiatedTypeParameters.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
+        else CbcFileFormat.AotTypeSignature(sig.name, sig.instantiatedTypeParameters.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
       }
 
     case sig: SignatureType.CangjieArray       => CbcFileFormat.CangjieArray(sig.elemType.toCbc)
@@ -216,8 +217,8 @@ object CbcSignatureAdapter {
     case sig: SignatureType.PrimitiveBasedEnum => CbcFileFormat.PrimitiveEnum(sig.name, sig.params.map(_.toCbc))
     case sig: SignatureType.UnionBasedEnum => CbcFileFormat.UnionEnum(sig.name, sig.params.map(_.toCbc))
     case sig: SignatureType.ClassBasedEnum =>
-      if (!sig.symType.isCHIRDef) CbcFileFormat.AotTypeSignature(sig.name, sig.params.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
-      else CbcFileFormat.TypeSignature(sig.name, sig.params.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
+      if (env.enabled(CbcOnly) || sig.symType.isCHIRDef) CbcFileFormat.TypeSignature(sig.name, sig.params.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
+      else CbcFileFormat.AotTypeSignature(sig.name, sig.params.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
     case sig: SignatureType.OptionLikeEnum =>
       CbcFileFormat.OptionSignature(sig.name, sig.params.map(_.toCbc), sig.isReference, shouldGenerateFst(sig))
 
