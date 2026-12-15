@@ -5,6 +5,20 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef __APPLE__
+#define ENGINE_LIBRARY "libcbcengine.dylib"
+#else
+#define ENGINE_LIBRARY "libcbcengine.so"
+#endif
+
+#if defined(__aarch64__) || defined(__arm64__)
+#define IREG_ARGS_COUNT 8
+#else
+#define IREG_ARGS_COUNT 6
+#endif
+
+#define FREG_ARGS_COUNT 8
+
 typedef struct FunctionHandle FunctionHandle;
 
 typedef void* ArgsBuffer;
@@ -19,7 +33,7 @@ typedef int64_t (*CallN2I)(FunctionHandle*, ArgsBuffer, size_t, size_t);
 typedef float (*CallN2IFloat)(FunctionHandle*, ArgsBuffer, size_t, size_t);
 typedef double (*CallN2IDouble)(FunctionHandle*, ArgsBuffer, size_t, size_t);
 
-// Generated wrappers will call engine symbols directly. For now, resolve them from engine .so.
+// Generated wrappers will call engine symbols directly. For now, resolve them from the engine library.
 static QueryFunction queryFunction;
 static CallN2I callN2I;
 static CallN2IFloat callN2IFloat;
@@ -92,9 +106,9 @@ static int64_t stackCallbackWrapper(int64_t a, int64_t b, int64_t c, int64_t d, 
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("stackCallback", &cachedFuh);
-    // First six slots go into interpreter registers, remaining slots are accessed through TR.
+    // Register slots go into interpreter registers, remaining slots are accessed through TR.
     int64_t buffer[] = {a, b, c, d, e, f, g, h, i, j};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, 6, 0);
+    return fuh == NULL ? 0 : callN2I(fuh, buffer, IREG_ARGS_COUNT, 0);
 }
 
 // Wrapper for smallReturnCallbackWrapper from Cangjie.
@@ -104,10 +118,15 @@ static SmallArgs smallReturnCallbackWrapper(int64_t a, int64_t b)
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("smallReturnCallback", &cachedFuh);
     SmallArgs result = {0};
-    // Cangjie ABI returns structs through a hidden first argument, even for small structs.
+    // Cangjie ABI returns structs through hidden storage, even for small structs.
+#if defined(__aarch64__) || defined(__arm64__)
+    // AArch64 uses x8 (IR9) for the result pointer, without shifting arguments.
+    uintptr_t buffer[] = {(uintptr_t)a, (uintptr_t)b, 0, 0, 0, 0, 0, 0, (uintptr_t)&result};
+#else
     uintptr_t buffer[] = {(uintptr_t)&result, (uintptr_t)a, (uintptr_t)b};
+#endif
     if (fuh != NULL) {
-        callN2I(fuh, buffer, 3, 0);
+        callN2I(fuh, buffer, sizeof(buffer) / sizeof(buffer[0]), 0);
     }
     return result;
 }
@@ -119,9 +138,13 @@ static BigArgs bigReturnCallbackWrapper(int64_t a, int64_t b)
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("bigReturnCallback", &cachedFuh);
     BigArgs result = {0};
+#if defined(__aarch64__) || defined(__arm64__)
+    uintptr_t buffer[] = {(uintptr_t)a, (uintptr_t)b, 0, 0, 0, 0, 0, 0, (uintptr_t)&result};
+#else
     uintptr_t buffer[] = {(uintptr_t)&result, (uintptr_t)a, (uintptr_t)b};
+#endif
     if (fuh != NULL) {
-        callN2I(fuh, buffer, 3, 0);
+        callN2I(fuh, buffer, sizeof(buffer) / sizeof(buffer[0]), 0);
     }
     return result;
 }
@@ -180,14 +203,18 @@ static double mixedStackCallbackWrapper(
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("mixedStackCallback", &cachedFuh);
-    uint64_t buffer[] = {(uint64_t)a, (uint64_t)b, (uint64_t)c, (uint64_t)d, (uint64_t)e, (uint64_t)f,
-                         0, 0, 0, 0, 0, 0, 0, 0, (uint64_t)g, (uint64_t)h, 0, 0};
-    double floats[] = {x0, x1, x2, x3, x4, x5, x6, x7};
-    memcpy(&buffer[6], floats, sizeof(floats));
+    uint64_t buffer[18] = {0};
+    uint64_t integers[] = {(uint64_t)a, (uint64_t)b, (uint64_t)c, (uint64_t)d,
+                           (uint64_t)e, (uint64_t)f, (uint64_t)g, (uint64_t)h};
+    double floats[FREG_ARGS_COUNT] = {x0, x1, x2, x3, x4, x5, x6, x7};
+    memcpy(buffer, integers, IREG_ARGS_COUNT * sizeof(uint64_t));
+    memcpy(&buffer[IREG_ARGS_COUNT], floats, sizeof(floats));
     // Overflow arguments follow source order in the Cangjie ABI tail.
-    memcpy(&buffer[16], &x8, sizeof(x8));
-    memcpy(&buffer[17], &x9, sizeof(x9));
-    return fuh == NULL ? 0 : callN2IDouble(fuh, buffer, 6, 8);
+    memcpy(&buffer[IREG_ARGS_COUNT + FREG_ARGS_COUNT], &integers[IREG_ARGS_COUNT],
+           (8 - IREG_ARGS_COUNT) * sizeof(uint64_t));
+    memcpy(&buffer[8 + FREG_ARGS_COUNT], &x8, sizeof(x8));
+    memcpy(&buffer[9 + FREG_ARGS_COUNT], &x9, sizeof(x9));
+    return fuh == NULL ? 0 : callN2IDouble(fuh, buffer, IREG_ARGS_COUNT, FREG_ARGS_COUNT);
 }
 
 int64_t callInterpretedCallback(void)
@@ -196,8 +223,7 @@ int64_t callInterpretedCallback(void)
     int64_t (*callback)(int64_t, int64_t) = simpleCallbackWrapper;
     int64_t (*bigCallback)(BigArgs, int64_t) = bigCallbackWrapper;
     int64_t (*smallCallback)(SmallArgs, int64_t) = smallCallbackWrapper;
-    int64_t (*stackCallback)(int64_t, int64_t, int64_t, int64_t, int64_t,
-                            int64_t, int64_t, int64_t, int64_t, int64_t) = stackCallbackWrapper;
+    int64_t (*stackCallback)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t) = stackCallbackWrapper;
     SmallArgs (*smallReturnCallback)(int64_t, int64_t) = smallReturnCallbackWrapper;
     BigArgs (*bigReturnCallback)(int64_t, int64_t) = bigReturnCallbackWrapper;
     float (*float32Callback)(float, float) = float32CallbackWrapper;
@@ -205,11 +231,10 @@ int64_t callInterpretedCallback(void)
     int64_t (*floatIntCallback)(double, double) = floatIntCallbackWrapper;
     double (*floatReturnCallback)(void) = floatReturnCallbackWrapper;
     double (*mixedStackCallback)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t, int64_t,
-                                double, double, double, double, double,
-                                double, double, double, double, double) = mixedStackCallbackWrapper;
+        double, double, double, double, double, double, double, double, double, double) = mixedStackCallbackWrapper;
 
     printf("C: entered foreign function\n");
-    void* engine = dlopen("libcbcengine.so", RTLD_NOW | RTLD_LOCAL);
+    void* engine = dlopen(ENGINE_LIBRARY, RTLD_NOW | RTLD_LOCAL);
     if (engine == NULL) {
         fprintf(stderr, "dlopen cbcengine failed: %s\n", dlerror());
         return 0;

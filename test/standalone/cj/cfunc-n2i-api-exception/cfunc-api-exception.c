@@ -2,6 +2,12 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#ifdef __APPLE__
+#define ENGINE_LIBRARY "libcbcengine.dylib"
+#else
+#define ENGINE_LIBRARY "libcbcengine.so"
+#endif
+
 typedef struct FunctionHandle FunctionHandle;
 typedef void* ArgsBuffer;
 
@@ -35,12 +41,11 @@ int64_t callThrowingCallback(void)
     int64_t (*callback)(void) = throwingCallbackWrapper;
 
     printf("C: calling throwing wrapper\n");
-    void* engine = dlopen("libcbcengine.so", RTLD_NOW | RTLD_LOCAL);
+    void* engine = dlopen(ENGINE_LIBRARY, RTLD_NOW | RTLD_LOCAL);
     if (engine == NULL) {
         fprintf(stderr, "dlopen cbcengine failed: %s\n", dlerror());
         return 0;
     }
-    // Keep the library loaded: the callback may unwind past this native frame.
     queryFunction = (QueryFunction)dlsym(engine, "engine_query_function");
     callN2I = (CallN2I)dlsym(engine, "engine_call_n2i");
     if (queryFunction == NULL || callN2I == NULL) {
@@ -48,7 +53,9 @@ int64_t callThrowingCallback(void)
         return 0;
     }
 
-    int64_t result = callback();
-    printf("C: unexpected normal return\n");
-    return result;
+    callback();
+    printf("C: callback returned with pending exception\n");
+    dlclose(engine);
+    printf("C: returning from foreign function\n");
+    return 123;
 }
