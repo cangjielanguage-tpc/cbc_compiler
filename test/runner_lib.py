@@ -15,6 +15,8 @@ from typing import Dict
 MACOS = sys.platform == "darwin"
 DYLIB_EXT = ".dylib" if MACOS else ".so"
 DYLIB_PATH_VAR = "DYLD_LIBRARY_PATH" if MACOS else "LD_LIBRARY_PATH"
+EXPORT_DYNAMIC_FLAG = "-export_dynamic" if MACOS else "--export-dynamic"
+PRELOAD_VAR = "DYLD_INSERT_LIBRARIES" if MACOS else "LD_PRELOAD"
 ENGINE_FRAME = re.compile(r"^[ \t]+at cangjie\.runtime\.cbcengine(?:\.|::)")
 
 

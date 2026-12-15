@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 
 from runner_lib import (
-    DYLIB_EXT, DYLIB_PATH_VAR, MissingArtifacts, TestIdentifier,
+    MACOS, DYLIB_EXT, DYLIB_PATH_VAR, EXPORT_DYNAMIC_FLAG, PRELOAD_VAR, MissingArtifacts, TestIdentifier,
     compare_output, run_cjc, run_in_toolchain,
 )
 from .cj import (CjTestSuite, _fail, _import_flags, build_aot_deps,
@@ -22,6 +22,8 @@ def _build_env(test_copy):
     env = os.environ.copy()
     env.pop("HOTFIX_GEN_THROW_STUBS", None)
     env.pop("CBCOPT", None)
+    if MACOS:
+        env["cjStackSize"] = "24mb"
     env[DYLIB_PATH_VAR] = os.pathsep.join(filter(None, [
         str(test_copy), os.environ.get(DYLIB_PATH_VAR, "")]))
     return env
@@ -83,7 +85,7 @@ class HotfixTestSuite(CjTestSuite):
             archive = wdir / int_chir[:-len(".chir")]
             shutil.copy2(archive, f"{archive}.a")
             link_args.append(f"{archive}.a")
-        common_args = _import_flags(import_paths) + link_args + mode_flags(mode) + ["--link-options=--export-dynamic"]
+        common_args = _import_flags(import_paths) + link_args + mode_flags(mode) + [f"--link-options={EXPORT_DYNAMIC_FLAG}"]
 
         # cjc and the plugin write intermediate files into cwd; drop stale
         # top-level artifacts so the CHIR scan below sees exactly one file.
@@ -122,7 +124,10 @@ class HotfixTestSuite(CjTestSuite):
 
         # 2) Run the stub binary: every patchable function must throw.
         stub_log = io.StringIO()
-        res = await run_in_toolchain([str(executable)], cwd=str(wdir), env=env,
+        stub_cmd = ('source "$TOOLCHAIN/envsetup.sh"; '
+                    f'{DYLIB_PATH_VAR}="{test_copy}:${DYLIB_PATH_VAR}:${{CANGJIE_STDX_PATH:-}}" '
+                    f'"{executable}"')
+        res = await run_in_toolchain(["bash", "-c", stub_cmd], cwd=str(wdir), env=env,
                                      log=stub_log, stderr_log=stub_log,
                                      timings=self.timings, tag="stub-run")
         (wdir / f"{name}.stub.actual").write_text(stub_log.getvalue())
@@ -170,14 +175,15 @@ class HotfixTestSuite(CjTestSuite):
         # The stub binary is run directly (no launcher): the preload library
         # restores in-process interpreter initialization for AOT binaries, and
         # CBCOPT points the CBC runtime at the directory holding the patch.
-        cmd = (f'{DYLIB_PATH_VAR}="{test_copy}:${DYLIB_PATH_VAR}:{wdir}" '
+        cmd = ('source "$TOOLCHAIN/envsetup.sh"; '
+               f'{DYLIB_PATH_VAR}="{test_copy}:${DYLIB_PATH_VAR}:{wdir}:${{CANGJIE_STDX_PATH:-}}" '
                f'CBCOPT="cbc.path={wdir}" '
-               f'LD_PRELOAD="{preload}" '
+               f'{PRELOAD_VAR}="{preload}" '
                f'"{wdir}/{name}"')
         out_io = io.StringIO()
         err_io = io.StringIO()
         res = await run_in_toolchain(["bash", "-c", cmd], cwd=str(wdir), log=out_io, stderr_log=err_io,
-                                     timings=self.timings, tag="run")
+                                      env=_build_env(test_copy), timings=self.timings, tag="run")
         stdout_txt = out_io.getvalue()
         err_txt = err_io.getvalue()
 

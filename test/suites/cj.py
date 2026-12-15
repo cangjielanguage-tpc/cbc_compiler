@@ -161,7 +161,9 @@ class CjTestSuite(TestSuite):
         return 0 if res == 0 else 1
 
     def _launcher_command(self, wdir: Path, name: str) -> str:
-        return f'{DYLIB_PATH_VAR}="{wdir}:${DYLIB_PATH_VAR}" launcher "{wdir}/{name}.cbc"'
+        return ('source "$TOOLCHAIN/envsetup.sh" && '
+                f'{DYLIB_PATH_VAR}="{wdir}:${DYLIB_PATH_VAR}:${{CANGJIE_STDX_PATH:-}}" '
+                f'launcher "{wdir}/{name}.cbc"')
 
     async def run(self, test_id: TestIdentifier, workdir: Path) -> int:
         name = Path(test_id.test_name).name

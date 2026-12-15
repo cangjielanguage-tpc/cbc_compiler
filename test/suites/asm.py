@@ -69,7 +69,9 @@ class AsmTestSuite(TestSuite):
         if not cbc.is_file():
             raise MissingArtifacts(f"{test_id}: {cbc} not found (run without --skip-build)")
 
-        cmd = f'{DYLIB_PATH_VAR}="{wdir}:${DYLIB_PATH_VAR}" launcher "{wdir}/{name}.cbc"'
+        cmd = ('source "$TOOLCHAIN/envsetup.sh" && '
+               f'{DYLIB_PATH_VAR}="{wdir}:${DYLIB_PATH_VAR}:${{CANGJIE_STDX_PATH:-}}" '
+               f'launcher "{wdir}/{name}.cbc"')
         out_io = io.StringIO()
         err_io = io.StringIO()
         res = await run_in_toolchain(["bash", "-c", cmd], cwd=str(wdir), log=out_io, stderr_log=err_io,

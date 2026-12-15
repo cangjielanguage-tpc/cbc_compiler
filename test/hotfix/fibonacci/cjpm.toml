@@ -7,9 +7,9 @@
   target-dir = ""
   script-dir = ""
   output-type = "executable"
-  compile-option = "--plugin ${CANGJIE_HOME}/tools/lib/libhotfix-plugin.so --save-temps target/release/bin"
+  compile-option = "--plugin ${HOTFIX_PLUGIN_PATH} --save-temps target/release/bin"
   override-compile-option = ""
-  link-option = "--export-dynamic"
+  link-option = "${HOTFIX_LINK_OPTION}"
   package-configuration = {}
 
 [dependencies]

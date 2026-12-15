@@ -9,6 +9,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 SEMAPHORE = asyncio.Semaphore(os.cpu_count() or 4)
+MACOS = sys.platform == "darwin"
+DYLIB_EXT = ".dylib" if MACOS else ".so"
+DYLIB_PATH_VAR = "DYLD_LIBRARY_PATH" if MACOS else "LD_LIBRARY_PATH"
+PRELOAD_VAR = "DYLD_INSERT_LIBRARIES" if MACOS else "LD_PRELOAD"
 
 def group_files_by_tags(master_test_dir: Path, search_root: Path, tags_only: set[str],
                         artifact_root: Path | None = None) -> dict[str, list[Path]]:
@@ -186,21 +190,21 @@ async def build_and_test_patch(release_dir: Path, tag_dir: Path, log_prefix: str
             print(f"{log_prefix} [ERROR] $CANGJIE_HOME is undefined in env context.")
             return None
 
-        source_engine_so = Path(cangjie_home) / "tools" / "lib" / "libcbcengine.so"
-        if not source_engine_so.is_file():
-            print(f"{log_prefix} [ERROR] Toolchain dependency library not found at: '{source_engine_so}'")
+        source_engine_lib = Path(cangjie_home) / "tools" / "lib" / f"libcbcengine{DYLIB_EXT}"
+        if not source_engine_lib.is_file():
+            print(f"{log_prefix} [ERROR] Toolchain dependency library not found at: '{source_engine_lib}'")
             return None
 
         test_env = os.environ.copy()
-        test_env["LD_LIBRARY_PATH"] = f"{release_dir}:{test_env.get('LD_LIBRARY_PATH', '')}"
+        test_env[DYLIB_PATH_VAR] = f"{release_dir}:{test_env.get(DYLIB_PATH_VAR, '')}"
         test_env["CBCOPT"] = f"cbc.path={tmp_path} {test_env.get('CBCOPT', '')}"
         # Main-branch runtime initializes the interpreter only via the launcher;
         # the preload library restores in-process initialization for AOT binaries.
-        test_env["LD_PRELOAD"] = str(Path(cangjie_home) / "tools" / "lib" / "libcbc-preload.so")
+        test_env[PRELOAD_VAR] = str(Path(cangjie_home) / "tools" / "lib" / f"libcbc-preload{DYLIB_EXT}")
 
         async def execute_patch(binary_path: Path, tmp_path: Path, test_env: dict[str, str], log_prefix: str):
             async with SEMAPHORE:
-                print(f"{log_prefix} [RUN] LD_LIBRARY_PATH=\"{test_env['LD_LIBRARY_PATH']}\" CBCOPT=\"{test_env['CBCOPT']}\" LD_PRELOAD=\"{test_env['LD_PRELOAD']}\" {binary_path}")
+                print(f"{log_prefix} [RUN] {DYLIB_PATH_VAR}=\"{test_env[DYLIB_PATH_VAR]}\" CBCOPT=\"{test_env['CBCOPT']}\" {PRELOAD_VAR}=\"{test_env[PRELOAD_VAR]}\" {binary_path}")
                 proc = await asyncio.create_subprocess_exec(
                     binary_path,
                     cwd=str(tmp_path.resolve()),
@@ -374,7 +378,7 @@ def build_and_test_release_version(workspace_dir: Path, exec_subdir_name: Path, 
 
         target_dir = exec_dir / "target"
         if target_dir.is_dir():
-            artifacts = list(target_dir.rglob("*.chir")) + list(target_dir.rglob("main")) + list(target_dir.rglob("*.so"))
+            artifacts = list(target_dir.rglob("*.chir")) + list(target_dir.rglob("main")) + list(target_dir.rglob(f"*{DYLIB_EXT}"))
             if artifacts:
                 hotfix_dir.mkdir(parents=True, exist_ok=True)
                 for item in artifacts:
@@ -559,14 +563,14 @@ def _validate_dir(p: Path, env_var: str, cli_flag: str, label: str) -> None:
 
 def configure_toolchain(cangjie_home: Path, stdx_path: Path | None) -> None:
     """
-    Source envsetup.sh from the toolchain to set CANGJIE_HOME and LD_LIBRARY_PATH,
+    Source envsetup.sh from the toolchain to set CANGJIE_HOME and library paths,
     then optionally add stdx library path.
 
     Since envsetup.sh must be sourced (not executed), we run it in a subprocess
     that dumps the resulting env vars, then read them back.
 
     If --stdx is given, it is treated as the base directory under which to
-    auto-detect libstdx.chir.so. If auto-detect fails, we error out.
+    auto-detect the stdx.chir shared library. If auto-detect fails, we error out.
     """
     envsetup_sh = cangjie_home / "envsetup.sh"
     if not envsetup_sh.is_file():
@@ -576,11 +580,13 @@ def configure_toolchain(cangjie_home: Path, stdx_path: Path | None) -> None:
     dump_script = f"""\
 set -e
 source "{envsetup_sh}"
-env
+for name in $(compgen -e); do
+    printf '%s=%s\\n' "$name" "${{!name}}"
+done
 """
     proc = subprocess.run(
         ["bash", "-c", dump_script],
-        capture_output=True, text=True,
+        capture_output=True, text=True, errors="replace",
     )
     if proc.returncode != 0:
         err = proc.stderr.strip() or "Unknown error sourcing envsetup.sh"
@@ -592,31 +598,35 @@ env
             key, _, value = line.partition("=")
             os.environ[key] = value
 
+    os.environ["HOTFIX_PLUGIN_PATH"] = str(cangjie_home / "tools" / "lib" / f"libhotfix-plugin{DYLIB_EXT}")
+    os.environ["HOTFIX_LINK_OPTION"] = "-export_dynamic" if MACOS else "--export-dynamic"
+
     # Resolve stdx lib path
     if stdx_path:
         search_base = stdx_path
     else:
         search_base = cangjie_home
 
-    chir_so_candidates = list(search_base.rglob("libstdx.chir.so"))
+    chir_lib_name = f"libstdx.chir{DYLIB_EXT}"
+    chir_so_candidates = list(search_base.rglob(chir_lib_name))
     if not chir_so_candidates:
-        print(f"[ERROR] libstdx.chir.so not found under: {search_base}")
+        print(f"[ERROR] {chir_lib_name} not found under: {search_base}")
         if stdx_path:
             print(f"  --stdx={stdx_path}")
-            print(f"  Fix: set CANGJIE_STDX_PATH to a directory containing libstdx.chir.so, or use --stdx to override.")
+            print(f"  Fix: set CANGJIE_STDX_PATH to a directory containing {chir_lib_name}, or use --stdx to override.")
         else:
             print(f"  CANGJIE_STDX_PATH is not set.")
             print(f"  Fix: set CANGJIE_STDX_PATH to the stdx directory, or use --stdx to override.")
         sys.exit(1)
 
     if len(chir_so_candidates) > 1:
-        print(f"[WARN] Found {len(chir_so_candidates)} libstdx.chir.so files under {search_base}:")
+        print(f"[WARN] Found {len(chir_so_candidates)} {chir_lib_name} files under {search_base}:")
         for i, p in enumerate(chir_so_candidates, 1):
             marker = " <-- chosen" if i == 1 else ""
             print(f"  {i}. {p}{marker}")
     stdx_lib_dir = chir_so_candidates[0].parent
-    existing_ld = os.environ.get("LD_LIBRARY_PATH", "")
-    os.environ["LD_LIBRARY_PATH"] = str(stdx_lib_dir) + (f":{existing_ld}" if existing_ld else "")
+    existing_ld = os.environ.get(DYLIB_PATH_VAR, "")
+    os.environ[DYLIB_PATH_VAR] = str(stdx_lib_dir) + (f":{existing_ld}" if existing_ld else "")
 
 
 def main():
@@ -639,7 +649,7 @@ def main():
         "--stdx",
         type=str,
         default=None,
-        help="Path to stdx base directory for auto-detecting libstdx.chir.so (overrides CANGJIE_STDX_PATH env var)",
+        help=f"Path to stdx base directory for auto-detecting libstdx.chir{DYLIB_EXT} (overrides CANGJIE_STDX_PATH env var)",
     )
 
     test_parser.add_argument(
