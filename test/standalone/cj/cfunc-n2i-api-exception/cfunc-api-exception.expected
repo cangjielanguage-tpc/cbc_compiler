@@ -1,0 +1,6 @@
+CBC: calling foreign function
+C: calling throwing wrapper
+CBC CFunc: calling thrower
+CBC: throwing exception
+CBC: caught N2I callback exception
+0
