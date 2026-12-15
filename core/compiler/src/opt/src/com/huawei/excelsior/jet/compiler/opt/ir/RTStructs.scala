@@ -887,7 +887,10 @@ trait RTStructs { this: CompilerEnvironment =>
 
         def argsCount: Int = this match {
           case D_ATAN2 | D_POW | D_REM1 | D_REM | F_REM | F_POW => 2
-          case _ => 1
+          case D_ATAN  | D_SIN | D_COS  | D_TAN | D_RINT
+               | D_SQRT | D_ABS | D_ASIN | D_ACOS | D_LOG | D_CEIL | D_FLOOR | D_LOG10 | D_LOG2 | D_EXP | D_EXP2 | D_TRUNC
+               | F_SQRT | F_ABS | F_SIN  | F_COS  | F_LOG | F_CEIL | F_FLOOR | F_LOG10 | F_LOG2 | F_EXP | F_EXP2 | F_TRUNC
+               | H_SQRT | H_ABS | H_SIN  | H_COS  | H_LOG | H_CEIL | H_FLOOR | H_LOG10 | H_LOG2 | H_EXP | H_EXP2 | H_TRUNC => 1
         }
 
         def isUnary: Boolean = argsCount == 1
