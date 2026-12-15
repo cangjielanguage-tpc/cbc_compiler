@@ -10,7 +10,7 @@ package com.huawei.excelsior.jet.compiler.opt.middle.inline.scales
 
 import com.huawei.excelsior.jet.assembler.{AsmType, Width}
 import com.huawei.excelsior.jet.assembler.arm64.immediates.{FloatImm, ShiftedImm12}
-import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
+import com.huawei.excelsior.common.CodeHelpers.{notImplemented, shouldNotReachHere}
 import com.huawei.excelsior.jet.assembler.AsmType.*
 import com.huawei.excelsior.jet.compiler.opt.ir.Universe
 
@@ -156,6 +156,7 @@ trait ScalesArm64 extends Scales { self: Universe =>
           case D_SIN | D_COS | D_TAN | D_ATAN | D_LOG | D_RINT | D_ATAN2 | D_REM1 |
                D_REM | F_REM | D_ASIN | D_ACOS | D_EXP | D_POW | D_CEIL | D_FLOOR |
                D_LOG10 | D_LOG2 | D_EXP2 | D_TRUNC  => directCallWeight(n.kind.argsCount)
+          case kind => notImplemented(s"$kind math intrinsic on ARM64")
         }
 
       case n: MemAtomic =>
