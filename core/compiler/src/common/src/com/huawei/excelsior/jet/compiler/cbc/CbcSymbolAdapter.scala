@@ -91,8 +91,8 @@ trait CbcSymbolAdapter extends SymbolAdapter {
         val t = symbol.refType.sigType
         (t.toCbc, genericParams(t))
       }
-      val aotData = symbol.accessKind match {
-        case STATIC | SPECIAL | MUT => Option.when(!env.enabled(CbcOnly) && symbol.method.getCHIRDef.isEmpty && !symbol.method.isCangjieForeign)(DirectCallAotData(symbol.method.getExportedName.toString))
+      val aotData = if (env.enabled(CbcOnly)) None else symbol.accessKind match {
+        case STATIC | SPECIAL | MUT => Option.when(symbol.method.getCHIRDef.isEmpty && !symbol.method.isCangjieForeign)(DirectCallAotData(symbol.method.getExportedName.toString))
         case VIRTUAL | STATIC_VIRTUAL => Option.when(refType.isInstanceOf[CbcFileFormat.AotTypeSignature])(InterfaceCallAotData(symbol.explicitVNum.get)) // TODO: improve if needed
         case _ => notImplemented(symbol.accessKind)
       }
