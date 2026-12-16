@@ -13,7 +13,7 @@ DEFAULT_FOREIGN_LIBS = "cangjie-runtime"
 
 
 class CjCbcStdTestSuite(CjTestSuite):
-    """Run the cj tests with separately compiled CBC std packages.
+    """Run the cj tests with separately compiled CBC std packages in cbc-only mode.
 
     The entry point and its .aot.cj and .int.cj companions are lowered into
     one CBC. The launcher loads the precompiled std CBCs from

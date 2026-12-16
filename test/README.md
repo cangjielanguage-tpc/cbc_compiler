@@ -12,12 +12,6 @@ sources live under `standalone/`):
   `launcher --cbc-only --cbc-path <toolchain>/tools/lib/std-packages <test>.cbc`
   to load precompiled std CBCs instead of the AOT std library and use CBC builtins).
 
-In `cjcbc`, the runner compiles each `*.aot.cj` companion with
-`cjc --output-type staticlib --emit-chir` in the same mode as the entry point.
-It passes the resulting `*.aot.chir` files, any `*.int.cj` package CHIRs and
-the entry point CHIR to one `cbc-compiler` invocation. The `cj` and `hotfix`
-suites still build native shared libraries for `*.aot.cj` companions.
-
 The launcher locates `libstdFFI`, the native std helpers, through its runtime
 search path for `<toolchain>/lib`. The std CBC directory currently contains
 `std.core.cbc`. The runner leaves std CHIRs out of test compilation.

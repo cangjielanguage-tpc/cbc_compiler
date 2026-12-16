@@ -62,10 +62,10 @@ exclude lists (e.g. `cjts/LLT/hotfix_testlist.exclude.known.bugs`), not by
 A test under `standalone/cj/` is a directory with the main source
 `<name>.cj` (package `default`) plus optional side files:
 
-- `<name>.aot.cj` - the `cj` and `hotfix` suites build a shared library
-  (`lib<name>.so` or `.dylib` on macOS). In `cjcbc`, `cjc` emits
-  `<name>.aot.chir` and the package's `.cjo` before compiling intermediate
-  packages and the entry point. All test CHIRs go into the same CBC.
+- `<name>.aot.cj` - AOT part in `cj` and `hotfix`, compiled by `cjc` into
+  `lib<name>.so` (`--output-type=dylib`, `.dylib` on macOS) in the test directory.
+  The `cj` suite passes it to `cbc-compiler` via `-cbcaotdeps`.
+  In `cjcbc` mode, its CHIR goes into the same CBC as the entry point.
 - `<name>.int.cj` - intermediate package: compiled to a static archive and
   passed to `cbc-compiler` as an additional CHIR input.
 - `<name>.c` - native library: built with `cc -shared -fPIC` and passed via
