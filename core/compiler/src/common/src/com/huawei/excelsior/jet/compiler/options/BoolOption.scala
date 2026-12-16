@@ -409,6 +409,7 @@ enum BoolOption(override val isAlias: Boolean,
   case Multiapp extends BoolOption(false)
 
   case IgnoreSourceFileNameForCbc extends BoolOption(false)
+  case KeepCFuncWrapperSource extends BoolOption(false)
 
   def this(defaultValue: Boolean)                 = this(false, defaultValue, null)
   def this(defaultLambda: Environment => Boolean) = this(false, null, defaultLambda)
