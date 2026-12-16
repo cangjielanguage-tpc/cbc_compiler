@@ -8,14 +8,17 @@ sources live under `standalone/`):
 - `cj` (cjc -> cbc-compiler -> launcher, `default` + `O2` modes);
 - `asm` (CBC assembly via `cbc-asm`);
 - `hotfix` (cj sources rebuilt as hotfix patches, `default` + `O2` modes);
-- `cjcbc` (cj sources compiled separately from the std packages; runs with
-  `launcher --cbc-only <test>.cbc --cbc-path <toolchain>/tools/lib/std-packages`
+- `cjcbc` (cj sources compiled with `+CbcOnly`, separately from the std packages; runs with
+  `launcher --cbc-only --cbc-path <toolchain>/tools/lib/std-packages <test>.cbc`
   to load precompiled std CBCs instead of the AOT std library and use CBC builtins).
 
 The launcher locates `libstdFFI`, the native std helpers, through its runtime
 search path for `<toolchain>/lib`. The std CBC directory currently contains
 `std.core.cbc`; std CHIRs are not included in test compilation. Other packages
 can still introduce AOT dependencies.
+
+Launcher options must precede the target CBC file; arguments after it are
+passed to the test program.
 
 A new suite is a module in `suites/` defining a `TestSuite` subclass (from
 `runner_lib`) that implements async `discover` / `build` / `run`, added to

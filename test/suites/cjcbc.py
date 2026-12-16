@@ -1,5 +1,6 @@
 import io
 import os
+import shlex
 from pathlib import Path
 
 from .cj import CjTestSuite, mode_flags
@@ -26,7 +27,8 @@ class CjCbcStdTestSuite(CjTestSuite):
     def _launcher_command(self, wdir: Path, name: str) -> str:
         # CBC builtins avoid the launcher's eager AOT stdlib loading.
         std_cbc_dir = Path(os.environ["TOOLCHAIN"]) / "tools/lib/std-packages"
-        return f'launcher --cbc-only "{wdir}/{name}.cbc" --cbc-path "{std_cbc_dir}"'
+        # Launcher options must precede the target; later arguments go to main.
+        return f'launcher --cbc-only --cbc-path "{std_cbc_dir}" "{wdir}/{name}.cbc"'
 
     async def _link(self, wdir: Path, name: str, mode: str, log_io: io.StringIO,
                     aot_names: list[str], native_names: list[str], int_chir_files: list[str]) -> int:
@@ -37,10 +39,11 @@ class CjCbcStdTestSuite(CjTestSuite):
             foreign_libs += ":" + ":".join(native_names)
         aot_deps = [f"-cbcaotdeps={':'.join(aot_names)}"] if aot_names else []
         cbc_cmd = (["cbc-compiler", f"-outputname={name}", f"{name}.chir",
-                    f"+IgnoreSourceFileNameForCbc {os.environ.get('CBC_JC_OPTIONS', '')}",
+                    "+IgnoreSourceFileNameForCbc", "+CbcOnly",
                     f"-foreignlibs={foreign_libs}"]
+                   + shlex.split(os.environ.get("CBC_JC_OPTIONS", ""))
                    + aot_deps + int_chir_files + mode_flags(mode))
-        log_io.write(" ".join(cbc_cmd) + "\n")
+        log_io.write(shlex.join(cbc_cmd) + "\n")
         res = await run_in_toolchain(cbc_cmd, cwd=str(wdir), log=log_io,
                                      stderr_log=log_io, timings=self.timings)
         log_io.write(f"\n[cbc {mode}] exit {res}\n")

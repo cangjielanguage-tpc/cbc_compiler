@@ -20,8 +20,9 @@ distribution):
   CBC assembly (`*.asm`): the optional AOT part is compiled by `cjc` into a
   dylib, `cbc-asm` assembles the assembly, and `launcher` executes it.
 - `cjcbc` (`suites/cjcbc.py`) - subclasses the cj suite: reuses its sources
-  and pipeline, but compiles the test without std CHIR inputs and runs with
-  `launcher --cbc-only <test>.cbc --cbc-path <toolchain>/tools/lib/std-packages`.
+  and pipeline, but compiles the test with `+CbcOnly` and without std CHIR inputs,
+  then runs with
+  `launcher --cbc-only --cbc-path <toolchain>/tools/lib/std-packages <test>.cbc`.
   The launcher loads precompiled std CBCs (currently `std.core.cbc`) instead
   of the AOT std library. The final lowering (`CjTestSuite._link`) and launcher
   command are overridden.
