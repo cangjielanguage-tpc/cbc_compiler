@@ -14,8 +14,7 @@ sources live under `standalone/`):
 
 The launcher locates `libstdFFI`, the native std helpers, through its runtime
 search path for `<toolchain>/lib`. The std CBC directory currently contains
-`std.core.cbc`; std CHIRs are not included in test compilation. Other packages
-can still introduce AOT dependencies.
+`std.core.cbc`. The runner leaves std CHIRs out of test compilation.
 
 Launcher options must precede the target CBC file; arguments after it are
 passed to the test program.

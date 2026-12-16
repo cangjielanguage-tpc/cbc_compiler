@@ -24,8 +24,8 @@ distribution):
   then runs with
   `launcher --cbc-only --cbc-path <toolchain>/tools/lib/std-packages <test>.cbc`.
   The launcher loads precompiled std CBCs (currently `std.core.cbc`) instead
-  of the AOT std library. The final lowering (`CjTestSuite._link`) and launcher
-  command are overridden.
+  of the AOT std library. The suite overrides `_build_aot_deps`, `_link` and
+  the launcher command.
 - `hotfix` (`suites/hotfix.py`) - reuses the `cj` sources
   for the hotfix/patching pipeline: `cjc` with `libhotfix-plugin.so` produces
   a throw-stub binary (it must abort with `Exception: should not reach
@@ -62,9 +62,10 @@ exclude lists (e.g. `cjts/LLT/hotfix_testlist.exclude.known.bugs`), not by
 A test under `standalone/cj/` is a directory with the main source
 `<name>.cj` (package `default`) plus optional side files:
 
-- `<name>.aot.cj` - AOT part: compiled by `cjc` into `lib<name>.so`
-  (`--output-type=dylib`; `.dylib` on macOS) in the test directory and passed
-  to `cbc-compiler` via `-cbcaotdeps`; it is never compiled to CHIR/CBC itself.
+- `<name>.aot.cj` - AOT part in `cj` and `hotfix`, compiled by `cjc` into
+  `lib<name>.so` (`--output-type=dylib`, `.dylib` on macOS) in the test directory.
+  The `cj` suite passes it to `cbc-compiler` via `-cbcaotdeps`.
+  In `cjcbc` mode, its CHIR goes into the same CBC as the entry point.
 - `<name>.int.cj` - intermediate package: compiled to a static archive and
   passed to `cbc-compiler` as an additional CHIR input.
 - `<name>.c` - native library: built with `cc -shared -fPIC` and passed via
