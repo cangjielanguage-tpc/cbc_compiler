@@ -93,6 +93,9 @@ async def build_int_chirs(src_dir: Path, wdir: Path, mode: str, import_paths: li
 class CjTestSuite(TestSuite):
     SUITE = "cj"
 
+    async def _build_aot_deps(self, wdir: Path, mode: str, log_io: io.StringIO) -> list[str] | None:
+        return await build_aot_deps(wdir, log_io, self.timings)
+
     async def discover(self) -> list[TestIdentifier]:
         ids = []
         for f in sorted(glob.glob(str(SRC / "**" / "*.cj"), recursive=True)):
@@ -114,8 +117,8 @@ class CjTestSuite(TestSuite):
         # and run fully concurrently without sharing any files.
         shutil.copytree(SRC / Path(rel).parent, wdir, dirs_exist_ok=True)
 
-        aot_names = await build_aot_deps(wdir, log_io, self.timings)
-        if aot_names is None:
+        aot_inputs = await self._build_aot_deps(wdir, mode, log_io)
+        if aot_inputs is None:
             return _fail(log_io, wdir)
 
         native_names = await build_native_deps(wdir, log_io, self.timings)
@@ -123,7 +126,7 @@ class CjTestSuite(TestSuite):
             return _fail(log_io, wdir)
 
         # cjc import search paths; widened as more packages are compiled in.
-        import_paths = [wdir] if aot_names else []
+        import_paths = [wdir] if aot_inputs else []
         int_pair = await build_int_chirs(wdir, wdir, mode, import_paths, log_io, self.timings)
         if int_pair is None:
             return _fail(log_io, wdir)
@@ -139,13 +142,13 @@ class CjTestSuite(TestSuite):
             return _fail(log_io, wdir)
 
         # Link CHIR (+ AOT/foreign deps + intermediate CHIRs) into the final CBC.
-        return await self._link(wdir, name, mode, log_io, aot_names, native_names, int_chir_files)
+        return await self._link(wdir, name, mode, log_io, aot_inputs, native_names, int_chir_files)
 
     async def _link(self, wdir: Path, name: str, mode: str, log_io: io.StringIO,
-                    aot_names: list[str], native_names: list[str], int_chir_files: list[str]) -> int:
+                    aot_inputs: list[str], native_names: list[str], int_chir_files: list[str]) -> int:
         # Suites reusing the cj pipeline override this to change the lowering
         # inputs; the tail persists build.log and reports the result.
-        aot_deps = [f"-cbcaotdeps={':'.join(aot_names)}"] if aot_names else []
+        aot_deps = [f"-cbcaotdeps={':'.join(aot_inputs)}"] if aot_inputs else []
         foreign_libs = [f"-foreignlibs={':'.join(native_names)}"] if native_names else []
         jc_options = os.environ.get("CBC_JC_OPTIONS", "")
         cbc_cmd = (["cbc-compiler", f"-outputname={name}", f"{name}.chir",
