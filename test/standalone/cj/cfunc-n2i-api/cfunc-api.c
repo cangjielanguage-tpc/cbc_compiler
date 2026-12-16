@@ -3,7 +3,6 @@
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <string.h>
 
 #ifdef __APPLE__
 #define ENGINE_LIBRARY "libcbcengine.dylib"
@@ -11,17 +10,7 @@
 #define ENGINE_LIBRARY "libcbcengine.so"
 #endif
 
-#if defined(__aarch64__) || defined(__arm64__)
-#define IREG_ARGS_COUNT 8
-#else
-#define IREG_ARGS_COUNT 6
-#endif
-
-#define FREG_ARGS_COUNT 8
-
 typedef struct FunctionHandle FunctionHandle;
-
-typedef void* ArgsBuffer;
 
 typedef struct {
     void* code;
@@ -29,15 +18,11 @@ typedef struct {
 } CbcFunction;
 
 typedef int (*QueryFunction)(CbcFunction*, const char*, const char*, int);
-typedef int64_t (*CallN2I)(FunctionHandle*, ArgsBuffer, size_t, size_t);
-typedef float (*CallN2IFloat)(FunctionHandle*, ArgsBuffer, size_t, size_t);
-typedef double (*CallN2IDouble)(FunctionHandle*, ArgsBuffer, size_t, size_t);
+typedef void (*InvokeFunction)(FunctionHandle*, void*, ...);
 
 // Generated wrappers will call engine symbols directly. For now, resolve them from the engine library.
 static QueryFunction queryFunction;
-static CallN2I callN2I;
-static CallN2IFloat callN2IFloat;
-static CallN2IDouble callN2IDouble;
+static InvokeFunction invokeFunction;
 
 typedef struct {
     int64_t a, b, c, d;
@@ -68,13 +53,12 @@ static FunctionHandle* queryCallback(const char* name, _Atomic(FunctionHandle*)*
 // It'll be automatically generated for each CBC @C function by cbc-compiler.
 static int64_t simpleCallbackWrapper(int64_t a, int64_t b)
 {
-    // Wrapper receives C ABI arguments and places them into buffer by Cangjie ABI.
-    int64_t buffer[] = {a, b};
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("simpleCallback", &cachedFuh);
 
-    // N2I stub loads arguments from buffer and runs the interpreted function.
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, 2, 0);
+    int64_t result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result, a, b);
+    return result;
 }
 
 // Wrapper for bigCallbackWrapper from Cangjie.
@@ -83,9 +67,10 @@ static int64_t bigCallbackWrapper(BigArgs value, int64_t marker)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("bigCallback", &cachedFuh);
-    // Big struct arrives in memory by C ABI. Cangjie ABI passes its address.
-    uintptr_t buffer[] = {(uintptr_t)&value, (uintptr_t)marker};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, 2, 0);
+    // Structs are passed by address; the engine handles interpreter argument placement.
+    int64_t result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result, (void*)&value, marker);
+    return result;
 }
 
 // Wrapper for smallCallbackWrapper from Cangjie.
@@ -94,9 +79,10 @@ static int64_t smallCallbackWrapper(SmallArgs value, int64_t marker)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("smallCallback", &cachedFuh);
-    // Small struct arrives by value in registers. Cangjie ABI still passes its address.
-    uintptr_t buffer[] = {(uintptr_t)&value, (uintptr_t)marker};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, 2, 0);
+    // Small struct arrives by value in registers, but invocation receives its address.
+    int64_t result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result, (void*)&value, marker);
+    return result;
 }
 
 // Wrapper for stackCallbackWrapper from Cangjie.
@@ -106,9 +92,9 @@ static int64_t stackCallbackWrapper(int64_t a, int64_t b, int64_t c, int64_t d, 
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("stackCallback", &cachedFuh);
-    // Register slots go into interpreter registers, remaining slots are accessed through TR.
-    int64_t buffer[] = {a, b, c, d, e, f, g, h, i, j};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, IREG_ARGS_COUNT, 0);
+    int64_t result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result, a, b, c, d, e, f, g, h, i, j);
+    return result;
 }
 
 // Wrapper for smallReturnCallbackWrapper from Cangjie.
@@ -118,15 +104,8 @@ static SmallArgs smallReturnCallbackWrapper(int64_t a, int64_t b)
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("smallReturnCallback", &cachedFuh);
     SmallArgs result = {0};
-    // Cangjie ABI returns structs through hidden storage, even for small structs.
-#if defined(__aarch64__) || defined(__arm64__)
-    // AArch64 uses x8 (IR9) for the result pointer, without shifting arguments.
-    uintptr_t buffer[] = {(uintptr_t)a, (uintptr_t)b, 0, 0, 0, 0, 0, 0, (uintptr_t)&result};
-#else
-    uintptr_t buffer[] = {(uintptr_t)&result, (uintptr_t)a, (uintptr_t)b};
-#endif
     if (fuh != NULL) {
-        callN2I(fuh, buffer, sizeof(buffer) / sizeof(buffer[0]), 0);
+        invokeFunction(fuh, &result, a, b);
     }
     return result;
 }
@@ -138,13 +117,8 @@ static BigArgs bigReturnCallbackWrapper(int64_t a, int64_t b)
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("bigReturnCallback", &cachedFuh);
     BigArgs result = {0};
-#if defined(__aarch64__) || defined(__arm64__)
-    uintptr_t buffer[] = {(uintptr_t)a, (uintptr_t)b, 0, 0, 0, 0, 0, 0, (uintptr_t)&result};
-#else
-    uintptr_t buffer[] = {(uintptr_t)&result, (uintptr_t)a, (uintptr_t)b};
-#endif
     if (fuh != NULL) {
-        callN2I(fuh, buffer, sizeof(buffer) / sizeof(buffer[0]), 0);
+        invokeFunction(fuh, &result, a, b);
     }
     return result;
 }
@@ -155,11 +129,9 @@ static float float32CallbackWrapper(float a, float b)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("float32Callback", &cachedFuh);
-    // Float32 occupies the low 32 bits of each eight-byte register slot.
-    uint64_t buffer[2] = {0};
-    memcpy(&buffer[0], &a, sizeof(a));
-    memcpy(&buffer[1], &b, sizeof(b));
-    return fuh == NULL ? 0 : callN2IFloat(fuh, buffer, 0, 2);
+    float result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result, a, b);
+    return result;
 }
 
 // Wrapper for mixedCallbackWrapper from Cangjie.
@@ -168,11 +140,9 @@ static double mixedCallbackWrapper(int64_t a, double b, int64_t c, double d)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("mixedCallback", &cachedFuh);
-    // Register banks are packed separately, not in source argument order.
-    uint64_t buffer[] = {(uint64_t)a, (uint64_t)c, 0, 0};
-    memcpy(&buffer[2], &b, sizeof(b));
-    memcpy(&buffer[3], &d, sizeof(d));
-    return fuh == NULL ? 0 : callN2IDouble(fuh, buffer, 2, 2);
+    double result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result, a, b, c, d);
+    return result;
 }
 
 // Wrapper for floatIntCallbackWrapper from Cangjie.
@@ -181,8 +151,9 @@ static int64_t floatIntCallbackWrapper(double a, double b)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("floatIntCallback", &cachedFuh);
-    double buffer[] = {a, b};
-    return fuh == NULL ? 0 : callN2I(fuh, buffer, 0, 2);
+    int64_t result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result, a, b);
+    return result;
 }
 
 // Wrapper for floatReturnCallbackWrapper from Cangjie.
@@ -191,7 +162,9 @@ static double floatReturnCallbackWrapper(void)
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("floatReturnCallback", &cachedFuh);
-    return fuh == NULL ? 0 : callN2IDouble(fuh, NULL, 0, 0);
+    double result = 0;
+    if (fuh != NULL) invokeFunction(fuh, &result);
+    return result;
 }
 
 // Wrapper for mixedStackCallbackWrapper from Cangjie.
@@ -203,18 +176,12 @@ static double mixedStackCallbackWrapper(
 {
     static _Atomic(FunctionHandle*) cachedFuh = NULL;
     FunctionHandle* fuh = queryCallback("mixedStackCallback", &cachedFuh);
-    uint64_t buffer[18] = {0};
-    uint64_t integers[] = {(uint64_t)a, (uint64_t)b, (uint64_t)c, (uint64_t)d,
-                           (uint64_t)e, (uint64_t)f, (uint64_t)g, (uint64_t)h};
-    double floats[FREG_ARGS_COUNT] = {x0, x1, x2, x3, x4, x5, x6, x7};
-    memcpy(buffer, integers, IREG_ARGS_COUNT * sizeof(uint64_t));
-    memcpy(&buffer[IREG_ARGS_COUNT], floats, sizeof(floats));
-    // Overflow arguments follow source order in the Cangjie ABI tail.
-    memcpy(&buffer[IREG_ARGS_COUNT + FREG_ARGS_COUNT], &integers[IREG_ARGS_COUNT],
-           (8 - IREG_ARGS_COUNT) * sizeof(uint64_t));
-    memcpy(&buffer[8 + FREG_ARGS_COUNT], &x8, sizeof(x8));
-    memcpy(&buffer[9 + FREG_ARGS_COUNT], &x9, sizeof(x9));
-    return fuh == NULL ? 0 : callN2IDouble(fuh, buffer, IREG_ARGS_COUNT, FREG_ARGS_COUNT);
+    double result = 0;
+    if (fuh != NULL) {
+        invokeFunction(fuh, &result, a, b, c, d, e, f, g, h,
+                       x0, x1, x2, x3, x4, x5, x6, x7, x8, x9);
+    }
+    return result;
 }
 
 int64_t callInterpretedCallback(void)
@@ -247,15 +214,12 @@ int64_t callInterpretedCallback(void)
         return 0;
     }
 
-    callN2I = (CallN2I)dlsym(engine, "engine_call_n2i");
-    if (callN2I == NULL) {
-        fprintf(stderr, "engine_call_n2i not found: %s\n", dlerror());
+    invokeFunction = (InvokeFunction)dlsym(engine, "engine_invoke_function");
+    if (invokeFunction == NULL) {
+        fprintf(stderr, "engine_invoke_function not found: %s\n", dlerror());
         dlclose(engine);
         return 0;
     }
-
-    callN2IFloat = (CallN2IFloat)dlsym(engine, "engine_call_n2i");
-    callN2IDouble = (CallN2IDouble)dlsym(engine, "engine_call_n2i");
 
     printf("C: calling wrapper\n");
 
