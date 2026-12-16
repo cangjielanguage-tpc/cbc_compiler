@@ -10,7 +10,6 @@
 #endif
 
 typedef struct FunctionHandle FunctionHandle;
-typedef void* ArgsBuffer;
 
 typedef struct {
     void* code;
@@ -18,7 +17,7 @@ typedef struct {
 } CbcFunction;
 
 typedef int (*QueryFunction)(CbcFunction*, const char*, const char*, int);
-typedef int64_t (*CallN2I)(FunctionHandle*, ArgsBuffer, size_t, size_t);
+typedef void (*CallN2I)(FunctionHandle*, void*, ...);
 
 static QueryFunction queryFunction;
 static CallN2I callN2I;
@@ -40,8 +39,9 @@ static int64_t gcCallbackWrapper(int64_t seed)
         atomic_store(&cachedFuh, fuh);
     }
 
-    int64_t buffer[] = {seed};
-    return callN2I(fuh, buffer, 1, 0);
+    int64_t result = 0;
+    callN2I(fuh, &result, seed);
+    return result;
 }
 
 int64_t callGcCallback(int64_t seed)
@@ -55,7 +55,7 @@ int64_t callGcCallback(int64_t seed)
         return 0;
     }
     queryFunction = (QueryFunction)dlsym(engine, "engine_query_function");
-    callN2I = (CallN2I)dlsym(engine, "engine_call_n2i");
+    callN2I = (CallN2I)dlsym(engine, "engine_invoke_function");
     if (queryFunction == NULL || callN2I == NULL) {
         fprintf(stderr, "engine callback symbols not found: %s\n", dlerror());
         dlclose(engine);
