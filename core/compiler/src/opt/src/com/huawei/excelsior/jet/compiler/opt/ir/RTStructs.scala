@@ -102,6 +102,7 @@ trait RTStructs { this: CompilerEnvironment =>
     def isAbstractClass = undefined
     def isFinal = undefined
     def isCHIRDef = undefined
+    def isCHIRPkg = undefined
     def hasDeferredSuper = undefined
     def isRealAbsentForAOT = undefined
     def isUnavailableForAOT = undefined

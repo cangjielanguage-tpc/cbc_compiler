@@ -65,6 +65,9 @@ abstract class Type extends ConstantPoolObject {
   
   def isCHIRDef: Boolean
 
+  /** True if this type represents the package declared by a CHIR file being compiled */
+  def isCHIRPkg: Boolean
+
   /** If type is deferred it should be accessed via reflection stubs.
     *
     * Class is deferred if it has no class file info at compile time or it is unavailable for some AOT-specific reasons.

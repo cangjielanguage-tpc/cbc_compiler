@@ -50,12 +50,21 @@ object CbcFileEncoderAdapter {
     fromSymType(t).isCangjieClosure
   }
 
-  def cbcPackageName(aotName: String): String = {
-    "$P$" + aotName
+  private lazy val cbcName = Path(env.valueOf(StrOption.OutputName)).name
+
+  def cbcPackageName(pkg: ClassType, hasDefinition: Boolean): String = {
+    val name = "$P$" + pkg.getName
+    // imported packages can have local specializations and references to the original package
+    if (env.enabled(BoolOption.CbcOnly) && hasDefinition && !pkg.isCHIRPkg) {
+      name + "$cbc$" + cbcName
+    } else {
+      name
+    }
   }
 
   def generate(builder: CbcFileFormat.Builder, output: Path, generationTarget: GenerationTarget = CBC): Unit = {
-    for (t <- typeDefs.accumulate) {
+    // in CBC-only mode an imported AOT stub can shadow the full type in another CBC
+    for (t <- typeDefs.accumulate if !env.enabled(BoolOption.CbcOnly) || t.isCHIRDef) {
       TypeWrapper(t).build(builder.newTypeBuilder())
       if (t.isCangjieExtend && t.getDeclaredSuperInterfaces.nonEmpty && t.isCHIRDef) {
         ExtensionWrapper(t).build(builder.newExtensionBuilder())
@@ -74,7 +83,7 @@ object CbcFileEncoderAdapter {
 
         if (t.hasMain) {
           assert(mainPkgName == null, s"Multiple main packages: $mainPkgName and ${t.getName}")
-          mainPkgName = cbcPackageName(t.getName)
+          mainPkgName = cbcPackageName(t, hasDefinition = true)
         }
       }
     }
@@ -274,9 +283,12 @@ object CbcFileEncoderAdapter {
     require(t.isCangjiePackage)
 
     def build(builder: CbcFileFormat.Type.Builder): Unit = {
-      builder.setName(cbcPackageName(t.getName))
+      builder.setName(cbcPackageName(t, hasDefinition = true))
 
-      val methods = t.getDeclaredMethods.filter(m => m.getCHIRDef.nonEmpty || m.isCangjieForeign).toSeq
+      // calls to imported foreign functions still target the original package,
+      // avoid creating redundant declarations in importing package
+      val includeForeign = !env.enabled(BoolOption.CbcOnly) || t.isCHIRPkg
+      val methods = t.getDeclaredMethods.filter(m => m.getCHIRDef.nonEmpty || (includeForeign && m.isCangjieForeign)).toSeq
       val fields  = t.getDeclaredFields.filter(_.getCHIRDef.nonEmpty).toSeq
 
       methods.foreach(MethodWrapper(_).build(builder.newMethodBuilder()))
