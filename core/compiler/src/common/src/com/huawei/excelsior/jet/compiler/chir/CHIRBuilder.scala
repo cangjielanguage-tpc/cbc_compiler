@@ -44,6 +44,7 @@ object CHIRBuilder {
 
     val symPackage = makePackage(pkg.name)
     builder.markAsCHIRDef(symPackage)
+    builder.markAsCHIRPkg(symPackage)
 
     val symTypeDefs = mutable.ArrayBuffer.empty[SymClassType]
 
