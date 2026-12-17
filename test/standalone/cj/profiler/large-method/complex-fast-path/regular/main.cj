@@ -46,16 +46,31 @@ func complexFastPath(data: Array<Int64>, len: Int64, flag: Bool): Int64 {
 }
 
 @OverflowWrapping
+func run(data: Array<Int64>, n: Int64): Int64 {
+    var sum: Int64 = 0
+    for (iteration in 0..n) {
+        data[0] = iteration % 1000
+        sum += complexFastPath(data, dataSize, true)
+    }
+    return sum
+}
+
+@OverflowWrapping
 main(): Int64 {
     let data = Array<Int64>(dataSize) { i => i * 13 + 17 }
+    // The input repeats every 1000 iterations.
+    let sumPerPeriod: Int64 = 499662441
+    if (run(data, 100000) != sumPerPeriod * 100) {
+        return 1
+    }
 
     let started = MonoTime.now()
-    for (iteration in 0..iterations) {
-        data[0] = iteration % 1000
-        complexFastPath(data, dataSize, true)
-    }
+    let sum = run(data, iterations)
     let elapsed = MonoTime.now() - started
 
+    if (sum != sumPerPeriod * (iterations / 1000)) {
+        return 1
+    }
     println(elapsed.toMilliseconds())
     return 0
 }

@@ -50,14 +50,23 @@ const iterations: Int64 = 2000
 const expectedSum: Int64 = 262142000
 
 @OverflowWrapping
-main(): Int64 {
-    let root = buildTree(treeDepth)
+func run(root: Tree, n: Int64): Int64 {
     var sum: Int64 = 0
-
-    let started = MonoTime.now()
-    for (_ in 0..iterations) {
+    for (_ in 0..n) {
         sum += visit_inlined(root)
     }
+    return sum
+}
+
+@OverflowWrapping
+main(): Int64 {
+    let root = buildTree(treeDepth)
+    if (run(root, 200) != expectedSum / 10) {
+        return 1
+    }
+
+    let started = MonoTime.now()
+    let sum = run(root, iterations)
     let elapsed = MonoTime.now() - started
 
     if (sum != expectedSum) {
