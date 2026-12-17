@@ -42,17 +42,32 @@ func simpleFastPath(imm: Int64, data: Array<Int64>, len: Int64, flag: Bool): Int
 }
 
 @OverflowWrapping
+func run(data: Array<Int64>, n: Int64): Int64 {
+    let imm: Int64 = 7
+    var sum: Int64 = 0
+    for (iteration in 0..n) {
+        data[0] = iteration % 1000
+        sum += simpleFastPath(imm, data, dataSize, true)
+    }
+    return sum
+}
+
+@OverflowWrapping
 main(): Int64 {
     let data = Array<Int64>(dataSize) { i => i * 13 + 17 }
-    let imm: Int64 = 7
+    // The input repeats every 1000 iterations.
+    let sumPerPeriod: Int64 = 67232500
+    if (run(data, 100000) != sumPerPeriod * 100) {
+        return 1
+    }
 
     let started = MonoTime.now()
-    for (iteration in 0..iterations) {
-        data[0] = iteration % 1000
-        simpleFastPath(imm, data, dataSize, true)
-    }
+    let sum = run(data, iterations)
     let elapsed = MonoTime.now() - started
 
+    if (sum != sumPerPeriod * (iterations / 1000)) {
+        return 1
+    }
     println(elapsed.toMilliseconds())
     return 0
 }

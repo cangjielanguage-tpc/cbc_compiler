@@ -23,6 +23,20 @@ func compute(
 }
 
 @OverflowWrapping
+func run(
+    a: Array<Int64>,
+    b: Array<Int64>,
+    c: Array<Int64>,
+    d: Array<Int64>,
+    out: Array<Int64>,
+    n: Int64
+): Unit {
+    for (i in 0..n) {
+        compute(a, b, c, d, out, arraySize)
+    }
+}
+
+@OverflowWrapping
 main(): Int64 {
     let a = Array<Int64>(arraySize) { i => i - 50 }
     let b = Array<Int64>(arraySize) { i => i * 2 - 100 }
@@ -30,12 +44,14 @@ main(): Int64 {
     let d = Array<Int64>(arraySize) { i => (i % 2) * 150 - 75 }
     let out = Array<Int64>(arraySize, repeat: 0)
 
+    run(a, b, c, d, out, 100000)
     let started = MonoTime.now()
-    for (i in 0..iterations) {
-        compute(a, b, c, d, out, arraySize)
-    }
+    run(a, b, c, d, out, iterations)
     let elapsed = MonoTime.now() - started
 
+    if (out[0] != 25 || out[1] != 125) {
+        return 1
+    }
     println(elapsed.toMilliseconds())
     return 0
 }
