@@ -407,6 +407,7 @@ object CHIR {
   }
 
   trait CustomTypeDef extends HasAttributes with HasAnnotations {
+    def isInternal: Boolean
     def tpe: Type
     def packageName: String
     def identifier: String

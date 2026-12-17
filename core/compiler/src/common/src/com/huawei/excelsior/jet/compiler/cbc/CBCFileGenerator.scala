@@ -17,6 +17,7 @@ import com.huawei.excelsior.jet.compiler.Environment
 import com.huawei.excelsior.jet.compiler.abi.XTableGenerator
 import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.GenerationTarget
 import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.GenerationTarget.CBC
+import com.huawei.excelsior.jet.compiler.options.StrOption
 import com.huawei.excelsior.jet.compiler.symlevel.{Method, SignatureType}
 import xscala.io.Path
 
@@ -31,6 +32,8 @@ object CBCFileGenerator {
   private var _env: Environment = _
   def env = _env
   def env_=(newEnv: Environment): Unit = this._env = newEnv
+
+  private[compiler] lazy val localNameSuffix: String = "$cbc$" + Path(env.valueOf(StrOption.OutputName)).name
 
   def generate(builder: CbcFileFormat.Builder, output: Path, generationTarget: GenerationTarget = CBC): Unit = {
     CbcFileEncoderAdapter.generate(builder, output, generationTarget)

@@ -50,13 +50,11 @@ object CbcFileEncoderAdapter {
     fromSymType(t).isCangjieClosure
   }
 
-  private lazy val cbcName = Path(env.valueOf(StrOption.OutputName)).name
-
   def cbcPackageName(pkg: ClassType, hasDefinition: Boolean): String = {
     val name = "$P$" + pkg.getName
     // imported packages can have local specializations and references to the original package
     if (env.enabled(BoolOption.CbcOnly) && hasDefinition && !pkg.isCHIRPkg) {
-      name + "$cbc$" + cbcName
+      name + CBCFileGenerator.localNameSuffix
     } else {
       name
     }
