@@ -10,10 +10,12 @@ package com.huawei.excelsior.jet.compiler.chir
 
 import com.huawei.excelsior.common.CodeHelpers.{notImplemented, shouldNotReachHere}
 import com.huawei.excelsior.jet.common.XString.xstr
+import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator
 import com.huawei.excelsior.jet.compiler.chir.CHIR.{Attribute, CustomTypeDef, GenericType}
 import com.huawei.excelsior.jet.compiler.chir.EnumKind.ZeroSized
 import com.huawei.excelsior.jet.compiler.ir.Modifiers
 import com.huawei.excelsior.jet.compiler.ir.Modifiers.Modifier.*
+import com.huawei.excelsior.jet.compiler.options.BoolOption
 import com.huawei.excelsior.jet.compiler.symlevel.SignatureType.LocalTypeVariable
 import com.huawei.excelsior.jet.compiler.symlevel.Type.asClassTypeOpt
 import com.huawei.excelsior.jet.compiler.symlevel.{GenericInfo, MethodSignature, SignatureType, ClassType as SymClassType, Type as SymType}
@@ -73,6 +75,9 @@ class CHIRResolver(val pkg: CHIR.Package, private val env: Environment) {
       // encodes the full functional type and they are shared across packages.
       val suffix = if (isLambda(v.tpe)) {
         s"$$pkg$$${pkg.name}$$"
+      } else if (env.enabled(BoolOption.CbcOnly) && isGenericInstantiated(v) && v.isInternal) {
+        // each CBC can define a different subset of the specialization's methods
+        CBCFileGenerator.localNameSuffix
       } else {
         ""
       }

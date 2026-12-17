@@ -41,12 +41,6 @@ final class FuncImpl(private val f: FunctionT, val id: Long)(using val provider:
   }
 
   def expressions: Seq[CHIR.Expression] = provider.asInstanceOf[PackageImpl].expressions(this)
-  def isInternal: Boolean = {
-    Option(base.getAnnos).toSeq.flatten.exists { a => a.getValue match {
-      case a: LinkTypeInfoT => a.getLinkage == Linkage.INTERNAL
-      case _ => false
-    } }
-  }
 
   def genericTypeParams = f.getGenericTypeParams.toTypeSeq[CHIR.GenericType]
   protected[chir] def pkg: EditableCHIR.Package = provider.asInstanceOf[PackageImpl]
