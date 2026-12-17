@@ -48,6 +48,13 @@ class TBackingReadSuite extends AnyFunSuite with Matchers {
       global.packageName shouldBe "changed"
     }
 
+    test(s"$version internal linkage comes from the type definition even when it has no methods") {
+      val p = TestData.readFixture(version)
+      p.definition[CHIR.StructDef](2).isInternal shouldBe true
+      p.definition[CHIR.ClassDef](1).isInternal shouldBe false
+      p.definition[CHIR.EnumDef](3).isInternal shouldBe false
+    }
+
     test(s"$version definition, member, vtable and enum constructor read APIs remain available") {
       val p = TestData.readFixture(version)
       val cls = p.definition[CHIR.ClassDef](1)

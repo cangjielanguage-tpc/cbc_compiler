@@ -338,6 +338,12 @@ private[chir] object TestData {
     def annotation(tag: Byte, x: Object): AnnotationUnion = {
       val u = new AnnotationUnion; u.setType(tag); u.setValue(x); u
     }
+    val internal = new LinkTypeInfoT
+    internal.setLinkage(Linkage.INTERNAL)
+    struct.getBase.getBase.setAnnos(Array(annotation(Annotation.linkTypeInfo, internal)))
+    val external = new LinkTypeInfoT
+    external.setLinkage(Linkage.EXTERNAL)
+    c.getBase.getBase.setAnnos(Array(annotation(Annotation.linkTypeInfo, external)))
     base.setAnnos(Array(annotation(Annotation.isAutoEnvClass, auto),
       annotation(Annotation.overrideSrcFuncType, overridden), annotation(Annotation.wrappedRawMethod, wrapped)))
     data.getValues()(0).asFunction().getBase.getBase.setBase(base)
