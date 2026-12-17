@@ -24,9 +24,9 @@ import scala.util.Using
 private[cbc] object CFuncWrapperGenerator {
 
   def generate(methods: Seq[Method], output: Path, platform: PlatformCBC, cangjieHome: Option[String], keepSource: Boolean)
-              (implicit typeProvider: TypeProvider): Unit = {
+              (implicit typeProvider: TypeProvider): Option[String] = {
     if (methods.isEmpty) {
-      return
+      return None
     }
 
     val extension = if (platform.isDarwin) ".dylib" else ".so"
@@ -36,6 +36,7 @@ private[cbc] object CFuncWrapperGenerator {
 
     val temp = Files.createTempDirectory(name.getParent, ".cbc-wrappers-")
     val source = temp.resolve(s"$stem.c")
+    val objectFile = temp.resolve(s"$stem.o")
     val library = temp.resolve(libraryName)
 
     try {
@@ -44,11 +45,14 @@ private[cbc] object CFuncWrapperGenerator {
         Files.copy(source, name.resolveSibling(source.getFileName), StandardCopyOption.REPLACE_EXISTING)
       }
 
-      compile(source, library, platform, extension, cangjieHome)
+      compile(source, objectFile, library, platform, extension, cangjieHome)
 
+      Files.move(objectFile, name.resolveSibling(objectFile.getFileName), StandardCopyOption.REPLACE_EXISTING)
       Files.move(library, name.resolveSibling(libraryName), StandardCopyOption.REPLACE_EXISTING)
+      Some(stem)
     } finally {
       Files.deleteIfExists(library)
+      Files.deleteIfExists(objectFile)
       Files.deleteIfExists(source)
       Files.deleteIfExists(temp)
     }
@@ -65,7 +69,7 @@ private[cbc] object CFuncWrapperGenerator {
     }
   }
 
-  private def compile(source: NativePath, library: NativePath, platform: PlatformCBC, extension: String,
+  private def compile(source: NativePath, objectFile: NativePath, library: NativePath, platform: PlatformCBC, extension: String,
                       cangjieHome: Option[String]): Unit = {
     val home = cangjieHome
       .orElse(Option(System.getenv("CANGJIE_HOME"))
@@ -73,18 +77,22 @@ private[cbc] object CFuncWrapperGenerator {
       .getOrElse(throw new IOException("Building C wrappers requires -cangjiehome or CANGJIE_HOME"))
     val sdk = Paths.get(home).toAbsolutePath
 
+    runCc(Seq("cc", "-fPIC", "-fvisibility=hidden", "-I", sdk.resolve("include").toString,
+      "-c", source.toString, "-o", objectFile.toString), objectFile)
+
     val linkFlags = if (platform.isDarwin)
       Seq("-dynamiclib", "-Wl,-undefined,error")
     else
       Seq("-shared", "-Wl,-z,defs")
 
     val engine = sdk.resolve(s"tools/lib/libcbcengine$extension")
-    val command = Seq("cc", "-fPIC", "-fvisibility=hidden") ++ linkFlags ++
-      Seq("-I", sdk.resolve("include").toString, "-o", library.toString, source.toString, engine.toString)
+    runCc(Seq("cc") ++ linkFlags ++ Seq("-o", library.toString, objectFile.toString, engine.toString), library)
+  }
 
+  private def runCc(command: Seq[String], output: NativePath): Unit = {
     val status = new ProcessBuilder(command*).inheritIO().start().waitFor()
     if (status != 0) {
-      throw new IOException(s"cc failed to build ${library.getFileName} (exit $status)")
+      throw new IOException(s"cc failed to build ${output.getFileName} (exit $status)")
     }
   }
 
@@ -110,20 +118,42 @@ private[cbc] object CFuncWrapperGenerator {
       types.emit(out)
       emitHandleResolver()
       for ((m, i) <- methods.zipWithIndex) { emitWrapper(m, i) }
+      emitRegistration(methods)
+    }
+
+    private def methodOwner(method: Method): String = {
+      quoted(CbcFileEncoderAdapter.cbcPackageName(method.getDeclaringClass, hasDefinition = true))
+    }
+
+    private def localWrapperName(index: Int): String = s"cbc_cfunc_local_$index"
+
+    private def emitRegistration(methods: Seq[Method]): Unit = {
+      out.println("""static __attribute__((constructor)) void cbc_cfunc_register(void)
+                    |{
+                    |    static const CbcCFuncWrapper wrappers[] = {""".stripMargin)
+      for ((method, i) <- methods.zipWithIndex) {
+        val owner = methodOwner(method)
+        val name = quoted(method.getName)
+        out.println(s"        { $owner, $name, (CbcCFuncWrapperAddress)${localWrapperName(i)} },")
+      }
+      out.println("""    };
+                    |    if (engine_register_cfunc_wrappers(wrappers, sizeof(wrappers) / sizeof(wrappers[0])) != CBC_OK) {
+                    |        abort();
+                    |    }
+                    |}""".stripMargin)
     }
 
     private def emitWrapper(method: Method, index: Int): Unit = {
       val sig = method.getSignature
-      val params = sig.parameterTypes.zipWithIndex.map { case (t, i) => s"${types.typeName(t)} arg_$i" }
+      val indexedParams = sig.parameterTypes.zipWithIndex
+      val params = indexedParams.map { case (t, i) => s"${types.typeName(t)} arg_$i" }
       val parameters = if (params.isEmpty) "void" else params.mkString(", ")
 
       val resultType = types.typeName(sig.returnType)
       val returnsValue = resultType != "void"
-      val declaration = s"$resultType cbc_cfunc_wrapper_$index($parameters)"
-      val symbol = (if (platform.isDarwin) "_" else "") + method.getName
+      val local = localWrapperName(index)
 
-      emitExport(declaration, symbol)
-      out.println(declaration)
+      out.println(s"static $resultType $local($parameters)")
       out.println("{")
 
       if (returnsValue) {
@@ -133,13 +163,24 @@ private[cbc] object CFuncWrapperGenerator {
       emitHandleLookup(method)
 
       val result = if (returnsValue) "&result" else "NULL"
-      val arguments = sig.parameterTypes.zipWithIndex.map { case (t, i) => invocationArgument(t, i) }
+      val arguments = indexedParams.map { case (t, i) => invocationArgument(t, i) }
       val invocation = (Seq("fuh", result) ++ arguments).mkString(", ")
       out.println(s"    engine_invoke_function($invocation);")
 
       if (returnsValue) {
         out.println("    return result;")
       }
+      out.println("}\n")
+
+      val declaration = s"$resultType cbc_cfunc_wrapper_$index($parameters)"
+      val symbol = (if (platform.isDarwin) "_" else "") + method.getName
+      val forwardedArgs = indexedParams.map { case (_, i) => s"arg_$i" }.mkString(", ")
+      val returnPrefix = if (returnsValue) "return " else ""
+
+      emitExport(declaration, symbol)
+      out.println(declaration)
+      out.println("{")
+      out.println(s"    $returnPrefix$local($forwardedArgs);")
       out.println("}\n")
     }
 
@@ -159,7 +200,7 @@ private[cbc] object CFuncWrapperGenerator {
     }
 
     private def emitHandleLookup(method: Method): Unit = {
-      val owner = quoted("$P$" + method.getDeclaringClass.getName)
+      val owner = methodOwner(method)
       val name = quoted(method.getName)
       out.println(s"""    static _Atomic(struct FunctionHandle*) cached_fuh = NULL;
                      |    struct FunctionHandle* fuh = atomic_load(&cached_fuh);
