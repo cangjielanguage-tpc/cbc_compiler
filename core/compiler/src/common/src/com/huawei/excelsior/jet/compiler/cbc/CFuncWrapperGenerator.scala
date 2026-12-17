@@ -24,9 +24,9 @@ import scala.util.Using
 private[cbc] object CFuncWrapperGenerator {
 
   def generate(methods: Seq[Method], output: Path, platform: PlatformCBC, cangjieHome: Option[String], keepSource: Boolean)
-              (implicit typeProvider: TypeProvider): Unit = {
+              (implicit typeProvider: TypeProvider): Option[String] = {
     if (methods.isEmpty) {
-      return
+      return None
     }
 
     val extension = if (platform.isDarwin) ".dylib" else ".so"
@@ -47,6 +47,7 @@ private[cbc] object CFuncWrapperGenerator {
       compile(source, library, platform, extension, cangjieHome)
 
       Files.move(library, name.resolveSibling(libraryName), StandardCopyOption.REPLACE_EXISTING)
+      Some(stem)
     } finally {
       Files.deleteIfExists(library)
       Files.deleteIfExists(source)
@@ -73,10 +74,11 @@ private[cbc] object CFuncWrapperGenerator {
       .getOrElse(throw new IOException("Building C wrappers requires -cangjiehome or CANGJIE_HOME"))
     val sdk = Paths.get(home).toAbsolutePath
 
+    // On ELF, register this library's wrappers even if the executable exports the same C names.
     val linkFlags = if (platform.isDarwin)
       Seq("-dynamiclib", "-Wl,-undefined,error")
     else
-      Seq("-shared", "-Wl,-z,defs")
+      Seq("-shared", "-Wl,-z,defs,-Bsymbolic-functions")
 
     val engine = sdk.resolve(s"tools/lib/libcbcengine$extension")
     val command = Seq("cc", "-fPIC", "-fvisibility=hidden") ++ linkFlags ++
@@ -110,6 +112,27 @@ private[cbc] object CFuncWrapperGenerator {
       types.emit(out)
       emitHandleResolver()
       for ((m, i) <- methods.zipWithIndex) { emitWrapper(m, i) }
+      emitRegistration(methods)
+    }
+
+    private def methodOwner(method: Method): String = {
+      quoted(CbcFileEncoderAdapter.cbcPackageName(method.getDeclaringClass.getName))
+    }
+
+    private def emitRegistration(methods: Seq[Method]): Unit = {
+      out.println("""static __attribute__((constructor)) void cbc_cfunc_register(void)
+                    |{
+                    |    static const CbcCFuncWrapper wrappers[] = {""".stripMargin)
+      for ((method, i) <- methods.zipWithIndex) {
+        val owner = methodOwner(method)
+        val name = quoted(method.getName)
+        out.println(s"        { $owner, $name, (CbcCFuncWrapperAddress)cbc_cfunc_wrapper_$i },")
+      }
+      out.println("""    };
+                    |    if (engine_register_cfunc_wrappers(wrappers, sizeof(wrappers) / sizeof(wrappers[0])) != CBC_OK) {
+                    |        abort();
+                    |    }
+                    |}""".stripMargin)
     }
 
     private def emitWrapper(method: Method, index: Int): Unit = {
@@ -144,7 +167,7 @@ private[cbc] object CFuncWrapperGenerator {
     }
 
     private def emitHandleLookup(method: Method): Unit = {
-      val owner = quoted("$P$" + method.getDeclaringClass.getName)
+      val owner = methodOwner(method)
       val name = quoted(method.getName)
       out.println(s"""    static _Atomic(struct FunctionHandle*) cached_fuh = NULL;
                      |    struct FunctionHandle* fuh = atomic_load(&cached_fuh);
