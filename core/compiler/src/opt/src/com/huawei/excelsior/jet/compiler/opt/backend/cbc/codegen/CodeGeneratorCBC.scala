@@ -149,7 +149,6 @@ trait CodeGeneratorCBC
     private def genIDivRemOp(div: IDivRemOp): Unit = {
       ((div, div.l, div.r): @unchecked) match {
         case (IReg(d), IReg(l), IReg(r)) =>
-          assert(d == l)
           addXSite(div)
           val w = widthOf(div)
           (div.isDiv, div.isUnsigned) match {
@@ -159,8 +158,6 @@ trait CodeGeneratorCBC
             case (false, true)  => asm.urem(w, d, l, r)
           }
         case (IReg(d), IReg(l), IntegralConst(c)) =>
-
-          assert(d == l)
           addXSite(div)
           val w = widthOf(div)
           (div.isDiv, div.isUnsigned) match {
@@ -256,9 +253,9 @@ trait CodeGeneratorCBC
             case CheckedOp.Kind.MUL => if (op.signed) asm.cmul(d, l, r, op.width) else asm.cumul(d, l, r, op.width)
             case CheckedOp.Kind.LSHIFT => asm.clsl(d, l, r, op.width)
             case CheckedOp.Kind.RSHIFT => if (op.signed) asm.casr(d, l, r, op.width) else asm.clsr(d, l, r, op.width)
-            case CheckedOp.Kind.SUB => assert(d != r); if (op.signed) asm.csub(d, l, r, op.width) else asm.cusub(d, l, r, op.width)
-            case CheckedOp.Kind.DIV => assert(d != r); assert(op.signed); asm.cdiv(d, l, r, op.width)
-            case CheckedOp.Kind.POW => assert(d != r); assert(op.signed); asm.cpow(d, l, r, op.width)
+            case CheckedOp.Kind.SUB => if (op.signed) asm.csub(d, l, r, op.width) else asm.cusub(d, l, r, op.width)
+            case CheckedOp.Kind.DIV => assert(op.signed); asm.cdiv(d, l, r, op.width)
+            case CheckedOp.Kind.POW => assert(op.signed); asm.cpow(d, l, r, op.width)
           }
       }
       registerImplicitException(op)
@@ -303,10 +300,10 @@ trait CodeGeneratorCBC
             case SaturatingOp.Kind.MUL => asm.satBinary(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.SHL => asm.satBinary(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.SHR => asm.satBinary(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.SUB => assert(d != r); asm.satBinary(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.DIV => assert(d != r); asm.satBinary(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.MOD => assert(d != r); asm.satBinary(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.POW => assert(d != r); assert(op.signed); asm.satBinary(opcode, op.width, d, l, r)
+            case SaturatingOp.Kind.SUB => asm.satBinary(opcode, op.width, d, l, r)
+            case SaturatingOp.Kind.DIV => asm.satBinary(opcode, op.width, d, l, r)
+            case SaturatingOp.Kind.MOD => asm.satBinary(opcode, op.width, d, l, r)
+            case SaturatingOp.Kind.POW => assert(op.signed); asm.satBinary(opcode, op.width, d, l, r)
           }
       }
     }

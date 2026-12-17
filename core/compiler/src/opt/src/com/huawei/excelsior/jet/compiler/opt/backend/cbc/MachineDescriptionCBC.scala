@@ -163,18 +163,6 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
   /////////////////////////////////////////////////////////////////////////////
 
-  override def boundEdges(node: Node) = node match {
-    //TODO-CBC:
-    //  Non-commutative operations' generation if right arg == dst cannot be done effectively on AMD64,
-    //  so we need to prohibit this configurations. Current code is workaround and
-    //  will be removed in favor of mov+op combining.
-    case _: FDiv | _: Sub if node.tpe.isFloatingPointType => Seq(node.inEdge(0))
-    case _: IDivRemOp => Seq(node.inEdge(IDivRemOp.DividendEdge.index))
-    case CheckedOp(CheckedOp.Kind.DIV | CheckedOp.Kind.SUB, _, _) => Seq(node.inEdge(CheckedOp.FirstValueArg.index))
-
-    case _ => super.boundEdges(node)
-  }
-
   def memoryAccessCanBeGroupedWithLea(rma: RawMemoryAccess, lea: Lea): Boolean = false
 
   def isAccessTypeConformsLea(tpe: AsmType, lea: Lea): Boolean = notImplemented(CBC, "MachineDescriptionCBC.isAccessTypeConformsLea")
