@@ -8,9 +8,11 @@
 
 package com.huawei.excelsior.jet.compiler.opt.middle
 
+import com.huawei.excelsior.jet.assembler.AsmType
 import com.huawei.excelsior.jet.compiler.CompilerSuite
 import com.huawei.excelsior.jet.compiler.opt.testutils.DSLs.GlobalNodesBuilder
 import com.huawei.excelsior.jet.compiler.opt.middle.transformations.IRTransformationsCollection
+import com.huawei.excelsior.jet.compiler.symlevel.SignatureType
 import com.huawei.excelsior.jet.compiler.util.Maps
 import org.scalactic.source
 
@@ -37,6 +39,14 @@ class GlobalCodeMotionSuite extends CompilerSuite
 
       new SimpleAttribute("xSpinalNoMemory")({
         case Seq() => FakeSpinalXNoMemory(IntType)()
+      }),
+
+      new SimpleAttribute("loadTypeInfo")({
+        case Seq() => LoadTypeInfo(SignatureType.Primitive(AsmType.I64))
+      }),
+
+      new SimpleAttribute("genericTypeInfo")({
+        case Seq(ti) => LoadTypeInfoGeneric(SignatureType.CangjieArray(SignatureType.LocalTypeVariable(0)))(ti)
       })
     ) ++ super.parsableAttributes()
   }
@@ -117,6 +127,14 @@ class GlobalCodeMotionSuite extends CompilerSuite
   testGCM("memory anti-dependency is a tricky",
     (0@@("x=read()", "xSpinalNoMemory()", "write()") -> 1@@("use(x)")) |>| (0 -> xb(2) -> 1)) {
     pinned(0, "x")
+  }
+
+  testGCM("generic type info is shared and placed near its use",
+    0@@("arg1=loadTypeInfo()", "ti1=genericTypeInfo(arg1)") -> 1@@("arg2=loadTypeInfo()", "ti2=genericTypeInfo(arg2)") ->
+      2@@("use(ti1)", "use(ti2)")) {
+    n("arg1") shouldBe n("arg2")
+    n("ti1") shouldBe n("ti2")
+    pinned(2, "arg1", "ti1")
   }
 
   // Rematerialization

@@ -162,6 +162,7 @@ trait Serialization extends IOComponent { self: Universe =>
         case _: AJString => AJString
         case _: StackAlloc => StackAlloc
         case _: SymbolAddress => SymbolAddress
+        case _: LoadTypeInfo => LoadTypeInfo
         case _: ImportedIndex => ImportedIndex
         case _: LightInterfCastCBC => LightInterfCastCBC
         case _: MutFunc.Host => MutFunc.Host
@@ -343,7 +344,6 @@ trait Serialization extends IOComponent { self: Universe =>
         case _: StoreFieldSeq => StoreFieldSeq.Proto
         case _: StoreStaticFieldSeq => StoreStaticFieldSeq.Proto
         case _: ZeroValueGeneric => ZeroValueGeneric.Proto
-        case _: LoadTypeInfo => LoadTypeInfo.Proto
         case _: LoadTypeInfoGeneric => LoadTypeInfoGeneric.Proto
         case _: GenericTypeArg => GenericTypeArg.Proto
         case _: TypeSize => TypeSize.Proto
@@ -422,6 +422,9 @@ trait Serialization extends IOComponent { self: Universe =>
           write.symType(n.targetType)
 
         case n: ThisTypeInfo =>
+          write.sigType(n.target)
+
+        case n: LoadTypeInfo =>
           write.sigType(n.target)
 
         case n: InstanceDescriptor =>
