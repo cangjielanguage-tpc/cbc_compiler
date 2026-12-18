@@ -1514,7 +1514,7 @@ trait CodeGeneratorCBC
         case x: ZeroRefs =>
           asm.zerorefs(x.sa.slot.asInstanceOf[TypedFrameSlotCBC].typedSlot)
 
-        case x: LoadTypeInfo =>
+        case x: LoadTypeInfo if !hasImmediateSource(x) =>
           val IReg(dst) = x
           asm.loadTypeInfoSig(dst, x.target.toCbc)
 

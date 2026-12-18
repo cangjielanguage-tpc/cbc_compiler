@@ -35,6 +35,7 @@ object CbcFileEncoder {
 
   def apply(file: CbcFile): CbcFileEncoder = {
     val generator = new CbcFileEncoder(file)
+    generator.prioritizeFrequentReferences()
     file.types.foreach(generator.addType)
     file.extensions.foreach(generator.addExtension)
     generator
@@ -177,6 +178,43 @@ class CbcFileEncoder(file: CbcFile) { self =>
     val b = StringBuilder()
     printStats(TextOutput(b))
     b.toString()
+  }
+
+  private def prioritizeFrequentReferences(): Unit = {
+    class Frequencies[A] {
+      private val counts = mutable.LinkedHashMap.empty[A, Int]
+
+      def count(ref: A): Unit = counts(ref) = counts.getOrElse(ref, 0) + 1
+
+      def seed(table: Table[A], offset: Int = 0): Unit = {
+        val ranked = counts.iterator.filter(_._2 > 1).toVector.sortBy(p => -p._2)
+        for ((ref, _) <- ranked.iterator.takeWhile(_ => table.size + offset < 128)) {
+          table.add(ref)
+        }
+      }
+    }
+
+    val sigs = new Frequencies[Signature]
+    val calls = new Frequencies[MethodReference]
+    val accesses = new Frequencies[FieldReference]
+    val ordinary = file.types.iterator.flatMap(_.methods)
+    val extended = file.extensions.iterator.flatMap(_.methods).filter(_.flags.contains(MethodFlag.VIRTUAL))
+    for {
+      method <- ordinary ++ extended
+      code <- method.code
+      case ref: Fixups.Reference <- code.segment.getFixups
+    } {
+      ref.target.ref match {
+        case s: Signature if !s.isInstanceOf[BuiltinSignature] => sigs.count(s)
+        case m: MethodReference                               => calls.count(m)
+        case f: FieldReference                                => accesses.count(f)
+        case _ =>
+      }
+    }
+
+    sigs.seed(signatures, BuiltinSignature.count)
+    calls.seed(methodRefs)
+    accesses.seed(fieldRefs)
   }
 
   def addType(tpe: Type): Unit = typeIndex.add(tpe)
