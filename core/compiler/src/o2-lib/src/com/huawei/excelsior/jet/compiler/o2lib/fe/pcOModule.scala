@@ -132,7 +132,7 @@ object pcOModule {
   type CTAG_SET = Set64
 
   val ctag_forced_o1_compiled         : CTAG = UByte( 0) // all class methods should be compiled with O1
-  val ctag_UNUSED_1                   : CTAG = UByte( 1)
+  val ctag_is_chir_pkg                : CTAG = UByte( 1) // a CHIR file being compiled declares this package
   val ctag_num_virtual                : CTAG = UByte( 2)
   val ctag_num_instance_layout        : CTAG = UByte( 3)
   val ctag_cangjie_enum               : CTAG = UByte( 4) // class is cangjie enum
@@ -322,6 +322,7 @@ object pcOModule {
     def markAsSynthetic()                 : Unit = ctags += ctag_synthetic
     def markAsAnonymous()                 : Unit = ctags += ctag_is_anonymous
     def markAsCangjiePackage()            : Unit = ctags += ctag_is_cangjie_package
+    def markAsCHIRPkg()                   : Unit = ctags += ctag_is_chir_pkg
     def markAsCangjieLambdaBaseClass()    : Unit = ctags += ctag_cangjie_lambda
     def markAsVArray()                    : Unit = ctags += ctag_is_varray
     def markAsUniversalGeneric()          : Unit = ctags += ctag_is_generic
@@ -363,6 +364,7 @@ object pcOModule {
     def isSynthetic                       : Boolean = ctags contains ctag_synthetic
     def isAnonymous                       : Boolean = ctags contains ctag_is_anonymous
     def isCangjiePackage                  : Boolean = ctags contains ctag_is_cangjie_package
+    def isCHIRPkg                         : Boolean = ctags contains ctag_is_chir_pkg
     def isCangjieLambdaBaseClass          : Boolean = ctags contains ctag_cangjie_lambda
     def isVArray                          : Boolean = ctags contains ctag_is_varray
     def isUniversalGeneric                : Boolean = ctags contains ctag_is_generic

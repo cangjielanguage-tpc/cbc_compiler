@@ -290,6 +290,7 @@ final class TypeImpl private[light](val o2type: pc.SymType) extends ClassType wi
   override def isFinal = isAJArray || isCangjieArray || ifPcOClass(_.isFinal)
 
   override def isCHIRDef = asClass.isCHIRDef
+  def isCHIRPkg = asClass.isCHIRPkg
 
   override def hasDeferredSuper = if (isClassOrInterface) {
     asClass.hasDeferredSuper

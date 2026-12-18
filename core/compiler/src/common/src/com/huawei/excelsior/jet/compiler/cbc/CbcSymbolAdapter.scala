@@ -80,8 +80,7 @@ trait CbcSymbolAdapter extends SymbolAdapter {
       val declaringClass = symbol.method.getDeclaringClass
       val (refType, cparams) = if (declaringClass.isCangjiePackage) {
         val t = if (env.enabled(CbcOnly) || symbol.method.getCHIRDef.nonEmpty || symbol.method.isCangjieForeign) {
-          // Force reference to alt definition (see CbcFileEncoderAdapter.TypeWrapper)
-          CbcFileFormat.TypeSignature.ref(CbcFileEncoderAdapter.cbcPackageName(declaringClass.getName))
+          CbcFileFormat.TypeSignature.ref(CbcFileEncoderAdapter.cbcPackageName(declaringClass, symbol.method.getCHIRDef.nonEmpty))
         } else {
           CbcFileFormat.AotTypeSignature.ref(declaringClass.getName)
         }
@@ -130,8 +129,7 @@ trait CbcSymbolAdapter extends SymbolAdapter {
           val declaringClass = field.getDeclaringClass
           val refType = if (declaringClass.isCangjiePackage) {
             if (env.enabled(CbcOnly) || field.getCHIRDef.nonEmpty) {
-              // Force reference to alt definition (see CbcFileEncoderAdapter.TypeWrapper)
-              CbcFileFormat.TypeSignature.ref(CbcFileEncoderAdapter.cbcPackageName(declaringClass.getName))
+              CbcFileFormat.TypeSignature.ref(CbcFileEncoderAdapter.cbcPackageName(declaringClass, field.getCHIRDef.nonEmpty))
             } else {
               CbcFileFormat.AotTypeSignature.ref(declaringClass.getName)
             }

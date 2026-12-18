@@ -46,6 +46,7 @@ trait CHIRSymLevelBuilder {
   def markAsMutWrapper(method: Method): Unit
 
   def markAsCHIRDef(clazz: ClassType): Unit
+  def markAsCHIRPkg(clazz: ClassType): Unit
   def markAsCHIRDef(field: Field, id: Int, overwrite: Boolean): Unit
   def markAsCHIRDef(method: Method, id: Int, overwrite: Boolean): Unit
 

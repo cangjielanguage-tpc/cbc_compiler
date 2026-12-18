@@ -235,6 +235,10 @@ class CHIRSymLevelBuilderImpl extends CHIRSymLevelBuilder {
     typeToO2Class(clazz).markAsCHIRDef()
   }
 
+  def markAsCHIRPkg(clazz: ClassType): Unit = {
+    typeToO2Class(clazz).markAsCHIRPkg()
+  }
+
   override def markAsCHIRDef(field: Field, id: Int, overwrite: Boolean): Unit = {
     fieldToO2Field(field).addCHIRDef(srcFD.getName, id, overwrite)
   }

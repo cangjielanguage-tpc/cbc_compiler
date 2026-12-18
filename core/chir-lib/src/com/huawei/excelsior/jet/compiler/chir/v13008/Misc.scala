@@ -8,6 +8,16 @@ import com.huawei.excelsior.jet.compiler.chir.v13008.CHIRUtils.toTypeSeq
 trait HasAnnotationsImpl extends HasAnnotations {
   def base: BaseT
   implicit def provider: CHIRItemProvider
+
+  def isInternal: Boolean = {
+    Option(base).flatMap(b => Option(b.getAnnos)).exists(_.exists { a =>
+      a.getValue match {
+        case l: LinkTypeInfoT => l.getLinkage == Linkage.INTERNAL
+        case _                => false
+      }
+    })
+  }
+
   def annotations: Seq[CHIR.Annotation] =
     Option(base).toSeq.flatMap(b => Option(b.getAnnos).toSeq.flatten).flatMap { a =>
       a.getValue match {

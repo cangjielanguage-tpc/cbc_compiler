@@ -504,8 +504,8 @@ object CangjieMain {
     // Here new options can be used
     val cbcBuilder = CbcFileFormat.newBuilder()
     initialize()
-    parsingStage(cbcBuilder, p)
     setOutputName()
+    parsingStage(cbcBuilder, p)
 
     checkMains()
 

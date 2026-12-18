@@ -279,6 +279,7 @@ class FakeType private (val klass: Class[?], name: String, private val kind: Typ
   }
 
   override def isCHIRDef = shouldNotCallThis()
+  def isCHIRPkg = shouldNotCallThis()
 
   private var deferred = false
   override def isDeferred = deferred
