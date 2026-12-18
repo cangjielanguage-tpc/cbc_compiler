@@ -2883,212 +2883,10 @@ trait CHIRParser
       new MethodReference(method, mak, CompiledType(refType))
     }
 
-    private def calcABIArgs(target: MethodReference, args: Seq[Node])(paramNode: SpecialParameter => Iterable[Node]): Seq[Node] = {
-      val specialParams = target.methodType.specialParameters
-      val startArgs = specialParams.specialParametersStart.flatMap(paramNode).toSeq
-      val endArgs = specialParams.specialParametersEnd.flatMap(paramNode).toSeq
-      // TODO: make it more systematic
-      val genericParams = if (specialParams.contains(GenericFuncParams)) {
-        paramNode(GenericFuncParams)
-      } else {
-        Seq.empty
-      }
-      startArgs ++ args ++ genericParams ++ endArgs
-    }
-
-    private def callMethod(target: MethodReference, outerTypeInfo: Option[SignatureType], thisType: Option[SignatureType], retType: SignatureType, _paramTypes: Seq[SignatureType], _args: Seq[Node], thisTypeInfo: Option[Node]): Node = {
-      import SpecialParameter.*
-
-      val (receiver, receiverType, args, paramTypes) = if (!target.hasMethod || target.method.isStatic) {
-        (None, None, _args, _paramTypes)
-      } else {
-        (_args.headOption, _paramTypes.headOption, _args.tail, _paramTypes.tail)
-      }
-
-      lazy val nonMutReceiver = receiver.map {
-        case rcv: Param if rootMethod.hasMutRecordParameter && rootMethod.getMutRecordArgIdx == rcv.num =>
-          val rcvType = receiverType.get
-          val field = createNoneReferenceNode(SignatureType.Tuple(Seq(rcvType)), rcvType)
-          if (rcvType.isVariableSizeType) {
-            LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field, loadTypeInfo(rcvType))
-          } else {
-            LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field)
-          }
-        case rcv => rcv
-      }
-
-      lazy val mutReceiver = receiver.map { rcv =>
-        if (rcv.tpe.isTraceableRefType) {
-          assert(receiverType.get.isVariableSizeType)
-          UnboxLea(receiverType.get)(rcv)
-        } else {
-          // Need any dummy address here to simulate ZST record
-          if (receiverType.get.isZST) LConst(0) else rcv
-        }
-      }
-
-      def adjustArg(a: Node, from: SignatureType, to: SignatureType): Node = {
-        (from, to) match {
-          case (_: SignatureType.Box, _: SignatureType.Box) => a // no adjustment necessary
-          case (from: SignatureType.Box, _) => shouldNotReachHere((from, to))
-
-          case (from: SignatureType.TypeVariable, to: SignatureType.Box) => a
-          case (from: SignatureType.OptionLikeEnum, to: SignatureType.Box) if from.someType.isTypeVariable => a
-          case (from: SignatureType.OptionLikeEnum, to: SignatureType.Box) if from.isNullableOption =>
-            Box(from)(loadTypeInfo(from), a)
-          case (from, to: SignatureType.Box) if from.isTraceableReference || from.isVariableSizeType => a
-          case (from, to: SignatureType.Box) => Box(from)(loadTypeInfo(from), a)
-
-          case (_, _) => a
-        }
-      }
-
-      val ugArgs = if (!target.methodType.isCVarArgs) {
-        for ((a, (from, to)) <- args zip (paramTypes zip target.method.getSignature.parameterTypes.map(ABI.makeABISigType)))
-          yield adjustArg(a, from, to)
-      } else {
-        args
-      }
-
-      lazy val abiRetValType = {
-        val mt = target.methodType
-        mt.parameterType(mt.getRetByValArgIdx)
-      }
-
-      var abiRetVal: Node = null
-      val abiArgs = calcABIArgs(target, ugArgs) {
-        case RetByVal =>
-          abiRetVal = abiRetValType match {
-            case _ if abiRetValType.isZST =>
-              Void()
-
-            case t: SignatureType.Box =>
-              // Variable-sized type
-              val box = SignatureType.Box(retType)
-              if (box.containsTypeVariables) {
-                NewGeneric(box)(loadTypeInfo(retType))
-              } else {
-                New(box)()
-              }
-
-            case SignatureType.Address =>
-              // Type variable
-              // TODO: prepareSRet
-              val memType = ReferenceType.cangjieStdCoreObject.sigType
-              val mem = StackAlloc.Local(memType, workaroundForNonZeroedTraceableRecords = true)
-              val value = if (!retType.isInstanceOf[SignatureType.OptionLikeEnum] && retType.isTraceableReference) {
-                Null()
-              } else {
-                val box = SignatureType.Box(retType)
-                if (box.containsTypeVariables) {
-                  NewGeneric(box)(loadTypeInfo(retType))
-                } else {
-                  New(box)()
-                }
-              }
-              StoreMemory(memType.toAsm, memType, atomic = false)(mem, value)
-              mem
-
-            case _ =>
-              assert(abiRetValType.isRecord)
-              assert(retType.isRecord)
-              StackAlloc.Local(retType, workaroundForNonZeroedTraceableRecords = true)
-          }
-
-          Seq(abiRetVal)
-        case Receiver => nonMutReceiver.map(adjustArg(_, receiverType.get, target.methodType.parameterType(target.methodType.getReceiverArgIdx))) ensuring (_.nonEmpty)
-        case SMutRecord => Seq(mutReceiver.get)
-        case SMutObject => Seq(DerivedPtr.Proxy(mutReceiver.get))
-        case OuterTypeInfo =>
-          val t = outerTypeInfo.get
-          if (t.isCangjieClosure) {
-            Seq(ThisTypeInfoBy(nonMutReceiver.get))
-          } else {
-            Seq(loadTypeInfo(t))
-          }
-        case SpecialParameter.ThisTypeInfo =>
-          Seq(thisTypeInfo.getOrElse(loadTypeInfo(thisType.get)))
-        case GenericFuncParams =>
-          target.asInstanceOf[InstantiatedMethodReference].instantiatedTypeParameters.map { t =>
-            loadTypeInfo(t)
-          }
-        case x @ (MutRecord | MutObject) =>
-          shouldNotReachHere(x)
-      }
-
-      ensurePrepared(PreparationRequired.forInvoke(target))
-
-      packageInitCheck(target.refClass)
-
-      val call = if (target.methodType.hasThisTypeInfoParameter && target.accessKind == MAK.STATIC_VIRTUAL) {
-        if (target.refType.sigType.containsTypeVariables) {
-          SaveCallRefTypeInfo(loadTypeInfo(target.refType.sigType))
-        }
-        InvokeVirtualStatic(target)(abiArgs: _*)
-      } else {
-        target.accessKind match {
-          case MAK.VIRTUAL | MAK.INTERFACE =>
-            SaveCallRefTypeInfo(loadTypeInfo(target.refType.sigType))
-          case _ =>
-        }
-        Invoke(target)(abiArgs: _*)
-      }
-
-      val res = if (abiRetVal != null) {
-        abiRetValType match {
-          case _ if abiRetValType.isZST =>
-            abiRetVal
-
-          case t: SignatureType.Box =>
-            // Variable-sized type
-            retType match {
-              case rt: SignatureType.OptionLikeEnum if rt.isNullableOption =>
-                Unbox(retType)(loadTypeInfo(retType), abiRetVal)
-              case _ if retType.isVariableSizeType =>
-                abiRetVal
-              case _ =>
-                UnboxRec(retType)(loadTypeInfo(retType), abiRetVal)
-            }
-
-          case SignatureType.Address =>
-            // Type variable
-            // TODO: prepareSRet
-            val memType = ReferenceType.cangjieStdCoreObject.sigType
-            val obj = LoadMemory(memType.toAsm, memType, atomic = false)(abiRetVal)
-            if (retType.isZST) {
-              Void()
-            } else if (retType.isVariableSizeType || (!retType.isInstanceOf[SignatureType.OptionLikeEnum] && retType.isTraceableReference)) {
-              obj
-            } else if (retType.isRecord) {
-              UnboxRec(retType)(loadTypeInfo(retType), obj)
-            } else {
-              Unbox(retType)(loadTypeInfo(retType), obj)
-            }
-
-          case _ =>
-            assert(abiRetValType.isRecord)
-            abiRetVal
-        }
-      } else {
-        call
-      }
-      if (retType.isShortIntegral) {
-        BitFieldExtract.BFX(IntType, 0, retType.toAsm.sizeInBits, signExtension = false, res)
-      } else {
-        res
-      }
-    }
-
     private def inlinedCall(target: MethodReference)(args: Node*) = {
       assert(target.method.isAJInline, s"${target}")
       assert(!target.isInterfCall)
       Invoke(target)(args: _*)
-    }
-
-    private def genericParams(x: SignatureType): Seq[SignatureType] = CangjieEnumWrapper.skip(x) match {
-      case x: SignatureType.InstantiatedType => x.instantiatedTypeParameters
-      case x: SignatureType.CangjieEnum => x.params
-      case _ => Seq.empty
     }
 
     private def fieldChain(host: SignatureType, path: Seq[Long], maybeBoxed: Boolean = false): Seq[Node] = {
@@ -3147,15 +2945,6 @@ trait CHIRParser
     private def nullCheck(n: Node): Unit = {
       if (n.tpe.isTraceableRefType) {
         NullCheck(trusted = true)(n)
-      }
-    }
-
-    /** Inserts package initialization check before load of global or static variable from another package. */
-    private def packageInitCheck(klass: SymClassType): Unit = {
-      val anotherPackage = klass.getCangjiePackage
-      val thisPackage = method.getDeclaringClass.getCangjiePackage
-      if (anotherPackage != null && anotherPackage != thisPackage) {
-        PackageInitCheck(anotherPackage)()
       }
     }
 
@@ -3258,25 +3047,6 @@ trait CHIRParser
       val sa = StackAlloc.Local(sigType)
       InitStringRecord(sigType, isStatic = false, xstring)(sa)
       sa
-    }
-
-    private val helperPkgName = xstr("cangjie.runtime.cbcengine.helper")
-
-    /** Looks up a cbcengine-helper method by name and arity, instantiates it, and calls it. */
-    private def callHelperMethod(name: String, typeArgs: Seq[SignatureType], retType: SignatureType, paramTypes: Seq[SignatureType], args: Seq[Node]): Node = {
-      val helperPkg = typeProvider.findClass(helperPkgName)
-      assert(helperPkg != null, "cbcengine-helper package")
-      val helper = helperPkg.getDeclaredMethods.find { m =>
-        m.getName.contains(name) && m.getSignature.parameterTypes.size == paramTypes.size
-      }.getOrElse(shouldNotReachHere(s"$name in cbcengine-helper"))
-      val refType = fromSymType(helper.getDeclaringClass)
-      val base = new MethodReference(helper, MAK.STATIC, CompiledType(refType))
-      val target = if (typeArgs.nonEmpty) {
-        base.toInstantiatedMethodReference(typeArgs, refType)
-      } else {
-        base
-      }
-      callMethod(target, Some(refType), None, retType, paramTypes, args, None)
     }
 
     private def lowerCheckedOverflowIntrinsic(kind: CHIR.Intrinsic.Kind, e: CHIR.Intrinsic, args: Seq[Node]): Node = {
@@ -3456,6 +3226,236 @@ trait CHIRParser
     } else {
       IndexFieldReference(refType, fieldType)(idx)
     }
+  }
+
+  private def calcABIArgs(target: MethodReference, args: Seq[Node])(paramNode: SpecialParameter => Iterable[Node]): Seq[Node] = {
+    val specialParams = target.methodType.specialParameters
+    val startArgs = specialParams.specialParametersStart.flatMap(paramNode).toSeq
+    val endArgs = specialParams.specialParametersEnd.flatMap(paramNode).toSeq
+    // TODO: make it more systematic
+    val genericParams = if (specialParams.contains(GenericFuncParams)) {
+      paramNode(GenericFuncParams)
+    } else {
+      Seq.empty
+    }
+    startArgs ++ args ++ genericParams ++ endArgs
+  }
+
+  private def callMethod(target: MethodReference, outerTypeInfo: Option[SignatureType], thisType: Option[SignatureType], retType: SignatureType, _paramTypes: Seq[SignatureType], _args: Seq[Node], thisTypeInfo: Option[Node]): Node = {
+    import SpecialParameter.*
+
+    val (receiver, receiverType, args, paramTypes) = if (!target.hasMethod || target.method.isStatic) {
+      (None, None, _args, _paramTypes)
+    } else {
+      (_args.headOption, _paramTypes.headOption, _args.tail, _paramTypes.tail)
+    }
+
+    lazy val nonMutReceiver = receiver.map {
+      case rcv: Param if rootMethod.hasMutRecordParameter && rootMethod.getMutRecordArgIdx == rcv.num =>
+        val rcvType = receiverType.get
+        val field = createNoneReferenceNode(SignatureType.Tuple(Seq(rcvType)), rcvType)
+        if (rcvType.isVariableSizeType) {
+          LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field, loadTypeInfo(rcvType))
+        } else {
+          LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field)
+        }
+      case rcv => rcv
+    }
+
+    lazy val mutReceiver = receiver.map { rcv =>
+      if (rcv.tpe.isTraceableRefType) {
+        assert(receiverType.get.isVariableSizeType)
+        UnboxLea(receiverType.get)(rcv)
+      } else {
+        // Need any dummy address here to simulate ZST record
+        if (receiverType.get.isZST) LConst(0) else rcv
+      }
+    }
+
+    def adjustArg(a: Node, from: SignatureType, to: SignatureType): Node = {
+      (from, to) match {
+        case (_: SignatureType.Box, _: SignatureType.Box) => a // no adjustment necessary
+        case (from: SignatureType.Box, _) => shouldNotReachHere((from, to))
+
+        case (from: SignatureType.TypeVariable, to: SignatureType.Box) => a
+        case (from: SignatureType.OptionLikeEnum, to: SignatureType.Box) if from.someType.isTypeVariable => a
+        case (from: SignatureType.OptionLikeEnum, to: SignatureType.Box) if from.isNullableOption =>
+          Box(from)(loadTypeInfo(from), a)
+        case (from, to: SignatureType.Box) if from.isTraceableReference || from.isVariableSizeType => a
+        case (from, to: SignatureType.Box) => Box(from)(loadTypeInfo(from), a)
+
+        case (_, _) => a
+      }
+    }
+
+    val ugArgs = if (!target.methodType.isCVarArgs) {
+      for ((a, (from, to)) <- args zip (paramTypes zip target.method.getSignature.parameterTypes.map(ABI.makeABISigType)))
+        yield adjustArg(a, from, to)
+    } else {
+      args
+    }
+
+    lazy val abiRetValType = {
+      val mt = target.methodType
+      mt.parameterType(mt.getRetByValArgIdx)
+    }
+
+    var abiRetVal: Node = null
+    val abiArgs = calcABIArgs(target, ugArgs) {
+      case RetByVal =>
+        abiRetVal = abiRetValType match {
+          case _ if abiRetValType.isZST =>
+            Void()
+
+          case t: SignatureType.Box =>
+            // Variable-sized type
+            val box = SignatureType.Box(retType)
+            if (box.containsTypeVariables) {
+              NewGeneric(box)(loadTypeInfo(retType))
+            } else {
+              New(box)()
+            }
+
+          case SignatureType.Address =>
+            // Type variable
+            // TODO: prepareSRet
+            val memType = ReferenceType.cangjieStdCoreObject.sigType
+            val mem = StackAlloc.Local(memType, workaroundForNonZeroedTraceableRecords = true)
+            val value = if (!retType.isInstanceOf[SignatureType.OptionLikeEnum] && retType.isTraceableReference) {
+              Null()
+            } else {
+              val box = SignatureType.Box(retType)
+              if (box.containsTypeVariables) {
+                NewGeneric(box)(loadTypeInfo(retType))
+              } else {
+                New(box)()
+              }
+            }
+            StoreMemory(memType.toAsm, memType, atomic = false)(mem, value)
+            mem
+
+          case _ =>
+            assert(abiRetValType.isRecord)
+            assert(retType.isRecord)
+            StackAlloc.Local(retType, workaroundForNonZeroedTraceableRecords = true)
+        }
+
+        Seq(abiRetVal)
+      case Receiver => nonMutReceiver.map(adjustArg(_, receiverType.get, target.methodType.parameterType(target.methodType.getReceiverArgIdx))) ensuring (_.nonEmpty)
+      case SMutRecord => Seq(mutReceiver.get)
+      case SMutObject => Seq(DerivedPtr.Proxy(mutReceiver.get))
+      case OuterTypeInfo =>
+        val t = outerTypeInfo.get
+        if (t.isCangjieClosure) {
+          Seq(ThisTypeInfoBy(nonMutReceiver.get))
+        } else {
+          Seq(loadTypeInfo(t))
+        }
+      case SpecialParameter.ThisTypeInfo =>
+        Seq(thisTypeInfo.getOrElse(loadTypeInfo(thisType.get)))
+      case GenericFuncParams =>
+        target.asInstanceOf[InstantiatedMethodReference].instantiatedTypeParameters.map { t =>
+          loadTypeInfo(t)
+        }
+      case x @ (MutRecord | MutObject) =>
+        shouldNotReachHere(x)
+    }
+
+    ensurePrepared(PreparationRequired.forInvoke(target))
+
+    packageInitCheck(target.refClass)
+
+    val call = if (target.methodType.hasThisTypeInfoParameter && target.accessKind == MAK.STATIC_VIRTUAL) {
+      if (target.refType.sigType.containsTypeVariables) {
+        SaveCallRefTypeInfo(loadTypeInfo(target.refType.sigType))
+      }
+      InvokeVirtualStatic(target)(abiArgs: _*)
+    } else {
+      target.accessKind match {
+        case MAK.VIRTUAL | MAK.INTERFACE =>
+          SaveCallRefTypeInfo(loadTypeInfo(target.refType.sigType))
+        case _ =>
+      }
+      Invoke(target)(abiArgs: _*)
+    }
+
+    val res = if (abiRetVal != null) {
+      abiRetValType match {
+        case _ if abiRetValType.isZST =>
+          abiRetVal
+
+        case t: SignatureType.Box =>
+          // Variable-sized type
+          retType match {
+            case rt: SignatureType.OptionLikeEnum if rt.isNullableOption =>
+              Unbox(retType)(loadTypeInfo(retType), abiRetVal)
+            case _ if retType.isVariableSizeType =>
+              abiRetVal
+            case _ =>
+              UnboxRec(retType)(loadTypeInfo(retType), abiRetVal)
+          }
+
+        case SignatureType.Address =>
+          // Type variable
+          // TODO: prepareSRet
+          val memType = ReferenceType.cangjieStdCoreObject.sigType
+          val obj = LoadMemory(memType.toAsm, memType, atomic = false)(abiRetVal)
+          if (retType.isZST) {
+            Void()
+          } else if (retType.isVariableSizeType || (!retType.isInstanceOf[SignatureType.OptionLikeEnum] && retType.isTraceableReference)) {
+            obj
+          } else if (retType.isRecord) {
+            UnboxRec(retType)(loadTypeInfo(retType), obj)
+          } else {
+            Unbox(retType)(loadTypeInfo(retType), obj)
+          }
+
+        case _ =>
+          assert(abiRetValType.isRecord)
+          abiRetVal
+      }
+    } else {
+      call
+    }
+    if (retType.isShortIntegral) {
+      BitFieldExtract.BFX(IntType, 0, retType.toAsm.sizeInBits, signExtension = false, res)
+    } else {
+      res
+    }
+  }
+
+  private def genericParams(x: SignatureType): Seq[SignatureType] = CangjieEnumWrapper.skip(x) match {
+    case x: SignatureType.InstantiatedType => x.instantiatedTypeParameters
+    case x: SignatureType.CangjieEnum => x.params
+    case _ => Seq.empty
+  }
+
+  /** Inserts package initialization check before load of global or static variable from another package. */
+  private def packageInitCheck(klass: SymClassType): Unit = {
+    val anotherPackage = klass.getCangjiePackage
+    val thisPackage = method.getDeclaringClass.getCangjiePackage
+    if (anotherPackage != null && anotherPackage != thisPackage) {
+      PackageInitCheck(anotherPackage)()
+    }
+  }
+
+  private val helperPkgName = xstr("cangjie.runtime.cbcengine.helper")
+
+  /** Looks up a cbcengine-helper method by name and arity, instantiates it, and calls it. */
+  private def callHelperMethod(name: String, typeArgs: Seq[SignatureType], retType: SignatureType, paramTypes: Seq[SignatureType], args: Seq[Node]): Node = {
+    val helperPkg = typeProvider.findClass(helperPkgName)
+    assert(helperPkg != null, "cbcengine-helper package")
+    val helper = helperPkg.getDeclaredMethods.find { m =>
+      m.getName.contains(name) && m.getSignature.parameterTypes.size == paramTypes.size
+    }.getOrElse(shouldNotReachHere(s"$name in cbcengine-helper"))
+    val refType = fromSymType(helper.getDeclaringClass)
+    val base = new MethodReference(helper, MAK.STATIC, CompiledType(refType))
+    val target = if (typeArgs.nonEmpty) {
+      base.toInstantiatedMethodReference(typeArgs, refType)
+    } else {
+      base
+    }
+    callMethod(target, Some(refType), None, retType, paramTypes, args, None)
   }
 
   private def maybeDerivedPtrBase(rcv: Node): Node = DerivedPtr.Proxy.resolve(rcv)
