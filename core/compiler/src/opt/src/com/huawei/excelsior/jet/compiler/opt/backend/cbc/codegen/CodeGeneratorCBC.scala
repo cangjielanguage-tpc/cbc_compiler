@@ -1187,6 +1187,9 @@ trait CodeGeneratorCBC
         case (IReg(dst), as: AJString) =>
           genAJString(dst, as)
 
+        case (IReg(dst), x: LoadTypeInfo) =>
+          asm.loadTypeInfoSig(dst, x.target.toCbc)
+
         case (IReg(dst), sa @ StackAlloc.Local(t)) =>
           sa.slot match {
             case slot: TypedFrameSlotCBC =>

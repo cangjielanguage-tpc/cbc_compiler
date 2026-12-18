@@ -14,7 +14,7 @@ import com.huawei.excelsior.jet.assembler.AsmType
 import com.huawei.excelsior.jet.compiler.Env.{addressSize, isStandalone}
 import com.huawei.excelsior.jet.compiler.NotImplementedFeature.CBC
 import com.huawei.excelsior.jet.compiler.opt.backend.MachineDescription
-import com.huawei.excelsior.jet.compiler.opt.ir.Resources.{FrameSlot, ResourceSet, emptySet}
+import com.huawei.excelsior.jet.compiler.opt.ir.Resources.{FrameSlot, ResourceSet, emptySet, immSet}
 import com.huawei.excelsior.jet.compiler.opt.ir.Universe
 import com.huawei.excelsior.jet.compiler.symlevel.SignatureType.VArray
 import com.huawei.excelsior.jet.compiler.symlevel.{BitcodeFieldReference, Field, PermanentMember, SignatureType}
@@ -28,6 +28,14 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
   import RegFile.*
 
+  override protected def hasImmediateSource(node: Node): Boolean = {
+    super.hasImmediateSource(node) || (isO1Compiled && node.isInstanceOf[LoadTypeInfo])
+  }
+
+  override protected def preferredMaterializationRegisters(node: Node): ResourceSet = node match {
+    case _: LoadTypeInfo if isO1Compiled => allIRegsSet &~ volatileIRegsSet
+    case _ => super.preferredMaterializationRegisters(node)
+  }
 
   /////////////////////////////////////////////////////////////////////////////
 
@@ -42,6 +50,9 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       None
 
     case (_: RegResourceKind, ImmResourceKind, _: ConstString | _: AJString) =>
+      None
+
+    case (IRegResourceKind, ImmResourceKind, _: LoadTypeInfo) =>
       None
 
     case _ => super.temporaryResourcesForTransfer(to, from, source)
@@ -237,6 +248,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
   }
 
   override def noCodeShouldBeGenerated(node: Node): Boolean = node match {
+    case _: LoadTypeInfo => hasImmediateSource(node)
     case _: MemBarrier => true // FIXME JET-14017: decide how to generate mem-barriers
     case _: EndLocalUnmovable => false
     case _ => super.noCodeShouldBeGenerated(node)
@@ -287,6 +299,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
   /////////////////////////////////////////////////////////////////////////////
 
   override protected def resultResourcesSetImpl(node: Node): ResourceSet = node match {
+    case _: LoadTypeInfo if hasImmediateSource(node) => immSet
     case x: Cmp => shouldNotReachHere(s"All Cmp are either part of branchIf or setIf: $x ${x.singleValueUse} ${x.groupRoot} ${if (x.hasGroup) x.group.attached.toSeq else Seq.empty}")
     case x: TypeTest => shouldNotReachHere(s"All type tests must be part of BTT: $x ${x.singleValueUse} ${x.groupRoot}}")
 

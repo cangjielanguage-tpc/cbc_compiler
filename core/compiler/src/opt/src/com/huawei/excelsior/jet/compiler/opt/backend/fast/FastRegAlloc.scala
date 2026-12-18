@@ -13,7 +13,7 @@ import com.huawei.excelsior.jet.compiler.Env.tailRegister
 import com.huawei.excelsior.jet.compiler.StatsKind
 import com.huawei.excelsior.jet.compiler.opt.backend.bgcm.BulldozerGCM
 import com.huawei.excelsior.jet.compiler.opt.backend.{BackEnd, MachineDescription}
-import com.huawei.excelsior.jet.compiler.opt.ir.Resources.{Immediate, InvalidResource, MutableResourceSet, Resource, ResourceSet, emptyMSet, setOf, unionOf, universalSet}
+import com.huawei.excelsior.jet.compiler.opt.ir.Resources.{Immediate, InvalidResource, MutableResourceSet, Resource, ResourceSet, emptyMSet, emptySet, setOf, unionOf, universalSet}
 import com.huawei.excelsior.jet.compiler.opt.ir.{Resources, Universe}
 import com.huawei.excelsior.jet.compiler.options.BoolOption.ImplicitCallRegAllocInCBC
 import com.huawei.excelsior.jet.util.ScalaCollections.{singleElement, singleton, uniqueValue}
@@ -86,7 +86,7 @@ trait FastRegAlloc { self: Universe with BackEnd =>
 
     def state(value: Value): ValueState = liveValues.getOrElseUpdate(value, {
       val state = new ValueState()
-      if (value.producer.isInstanceOf[Constant]) state.resources += Immediate
+      if (hasImmediateSource(value.producer)) state.resources += Immediate
       state
     })
 
@@ -105,7 +105,7 @@ trait FastRegAlloc { self: Universe with BackEnd =>
 
     /** Returns node contained `value` and occupied `resource`. */
     def nodeOn(resource: Resource, value: Value): Node = resource match {
-      case Immediate => value.producer ensuring (_.isInstanceOf[Constant])
+      case Immediate => value.producer ensuring hasImmediateSource
       case _ => apply(resource) ensuring (n => valueOf(n) == value)
     }
 
@@ -229,7 +229,7 @@ trait FastRegAlloc { self: Universe with BackEnd =>
 
       machine.get(dst) match {
         case None if dst == Immediate =>
-          value.producer ensuring (_.isInstanceOf[Constant]) // Fast path - `value` should be constant
+          value.producer ensuring hasImmediateSource
 
         case Some(occupier) if valueOf(occupier) == value =>
           occupier // Fast path - `dst` already contains `value`
@@ -311,7 +311,15 @@ trait FastRegAlloc { self: Universe with BackEnd =>
       for ((edge, allowed) <- singles ++ others) {
         val value = valueOf(edge.source)
         argCounters(value) = argCounters.getOrElse(value, 0) + 1
-        val resource = selectExistedResourceFor(value, allowed) getOrElse selectNewResourceFor(value, allowed)
+        val resource = selectExistedResourceFor(value, allowed).getOrElse {
+          val preferred = if (!allowed.isSingleton && machine.state(value).remainingUses > 1) {
+            preferredMaterializationRegisters(value.producer)
+          } else {
+            emptySet
+          }
+          (preferred & allowed).find(r => !untouchable.contains(r) && !machine.busy(r))
+            .getOrElse(selectNewResourceFor(value, allowed))
+        }
         if ((resource != Immediate) && !(eeIRegSet contains resource)) {
           untouchable += resource
         }

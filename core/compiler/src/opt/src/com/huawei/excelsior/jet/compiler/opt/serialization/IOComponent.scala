@@ -122,7 +122,7 @@ trait IOComponent extends BinaryIO { self: Universe =>
     StoreStaticFieldSeq.Proto,
     DerivedPtr.Local,
     DerivedPtr.Global,
-    LoadTypeInfo.Proto,
+    LoadTypeInfo,
     LoadTypeInfoGeneric.Proto,
     GenericTypeArg.Proto,
     Box.Proto,

@@ -466,14 +466,19 @@ trait MachineDescription { self: Universe with BackEnd =>
     case _ => false
   }
 
+  /** Always available as a transfer source, even when no instruction accepts it as an immediate operand. */
+  protected def hasImmediateSource(node: Node): Boolean = node.isInstanceOf[Constant]
+
+  protected def preferredMaterializationRegisters(node: Node): ResourceSet = emptySet
+
   /** Returns true iff resource where node live is fixed and read-only. */
   final def nodeOnReadOnlyResource(node: Node): Boolean = node match {
     case _: Param =>
       // Tail params are owned by the frame which passed them, so we treat them as read-only for now.
       // TODO: consider to allow writes that preserve reference/primitive marks and adjust ABI.argumentSlotsAreVolatile accordingly.
       generatedInStorage(node)
-    case _: Constant | _: ExecEnv => true
-    case _ => false
+    case _: ExecEnv => true
+    case _ => hasImmediateSource(node)
   }
 
   /** Returns true iff current platform allows to group efficiently divRem with its check. */

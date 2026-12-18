@@ -100,6 +100,8 @@ trait BackEnd extends InitResources with GlobalGenerator with LocalGenerator wit
   protected var bGCMHints: BGCMHints = _
   protected var liveness: CFGLiveness = _
 
+  override protected def isAlwaysAvailable(node: Node): Boolean = hasImmediateSource(node)
+
 
   /////////////////////////////////////////////////////////////////////////////////////
   // Common used utilities

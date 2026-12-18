@@ -90,9 +90,11 @@ trait LivenessAnalysis { self: Universe =>
     }
   }
 
+  protected def isAlwaysAvailable(node: Node): Boolean = node.isInstanceOf[Constant]
+
   def calcCFGLiveness(): CFGLiveness = stage(Stage.CFGLiveness) {
     val engine: NodeLivenessEngine = new NodeLivenessEngine {
-      override protected def valuesFilter(n: Node): Boolean = !n.isInstanceOf[Constant]
+      override protected def valuesFilter(n: Node): Boolean = !isAlwaysAvailable(n)
 
       val globalArgs = Maps[Block].newMMap[Set[Node]]
       def getGlobalArgs(block: Block) = globalArgs.getOrElseUpdate(block, emptySet)
