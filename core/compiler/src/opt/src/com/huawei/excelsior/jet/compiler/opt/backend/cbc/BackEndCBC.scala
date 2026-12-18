@@ -94,10 +94,8 @@ trait BackEndCBC
       case x: OHMSlotCBC => x
     }.toArray.sortBy(_.index).map(_.kind.allocType).toSeq
 
-    val literalsOffset = 0 // literals offset is not needed for new isa
-
     CBCFileGenerator.sendCode(
-      codeUnit.method, segment, literalsOffset, packedXInfo, sourceCodeInfo, exTable, liveness,
+      codeUnit.method, segment, packedXInfo, sourceCodeInfo, exTable, liveness,
       tailParamCount, untypedStackSlotsCount,
       usedNonVolIRegsMask, usedNonVolFRegsMask, maxCalleeStackArgsCount,
       codegen.mayHaveNativeCalls, stackAllocatedTypeSigs, variablesSizeTypes)

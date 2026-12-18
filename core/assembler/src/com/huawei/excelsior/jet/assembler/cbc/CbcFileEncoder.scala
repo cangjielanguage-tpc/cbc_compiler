@@ -783,7 +783,6 @@ private class MethodCodePool(stats: Statistics) extends Pool[MethodCode] { self:
 
     stats.count(StatTag.MC_Instructions, output) { output =>
       output.putULEB(data.segment.length)
-      output.putULEB(0) // FIXME: remove literal offset
       output.putBytes(data.segment.toByteArray)
     }
 
