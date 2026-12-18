@@ -109,7 +109,7 @@ object CbcFileEncoderAdapter {
     }
   }
 
-  def sendCode(m: Method, seg: Segment, literalsOffset: Int,
+  def sendCode(m: Method, seg: Segment,
                xinfo: XTableGenerator.PackedXInfo, sourceCodeInfo: SourceCodeInfo, exTable: ExceptionTable, 
                liveness: LivenessInfoCollector.AllStates,
                tailParamCount: Int, untypedStackSlotsCount: Int,
@@ -117,7 +117,7 @@ object CbcFileEncoderAdapter {
                mayHaveNativeCalls: Boolean,
                stackAllocatedTypeSigs: Seq[SignatureType], variableSizeTypes: Seq[SignatureType]): Unit = {
 
-    val was = methodsCode.put(m, Code(seg, literalsOffset, xinfo, sourceCodeInfo, exTable, liveness,
+    val was = methodsCode.put(m, Code(seg, xinfo, sourceCodeInfo, exTable, liveness,
       untypedStackSlotsCount,
       usedNonVolIRegsMask, usedNonVolFRegsMask, maxCalleeStackArgsCount,
       mayHaveNativeCalls, stackAllocatedTypeSigs, variableSizeTypes))
@@ -393,7 +393,6 @@ object CbcFileEncoderAdapter {
   }
 
   private case class Code(seg: Segment,
-                          literalsOffset: Int,
                           xinfo: XTableGenerator.PackedXInfo,
                           sourceCodeInfo: SourceCodeInfo,
                           exTable: ExceptionTable,
