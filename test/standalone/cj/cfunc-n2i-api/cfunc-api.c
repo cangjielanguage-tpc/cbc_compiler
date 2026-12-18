@@ -69,7 +69,7 @@ static int64_t bigCallbackWrapper(BigArgs value, int64_t marker)
     FunctionHandle* fuh = queryCallback("bigCallback", &cachedFuh);
     // Structs are passed by address; the engine handles interpreter argument placement.
     int64_t result = 0;
-    if (fuh != NULL) invokeFunction(fuh, &result, (void*)&value, marker);
+    if (fuh != NULL) invokeFunction(fuh, &result, (uintptr_t)&value, marker);
     return result;
 }
 
@@ -81,7 +81,7 @@ static int64_t smallCallbackWrapper(SmallArgs value, int64_t marker)
     FunctionHandle* fuh = queryCallback("smallCallback", &cachedFuh);
     // Small struct arrives by value in registers, but invocation receives its address.
     int64_t result = 0;
-    if (fuh != NULL) invokeFunction(fuh, &result, (void*)&value, marker);
+    if (fuh != NULL) invokeFunction(fuh, &result, (uintptr_t)&value, marker);
     return result;
 }
 
