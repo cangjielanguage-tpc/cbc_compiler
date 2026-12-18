@@ -10,6 +10,7 @@ package com.huawei.excelsior.jet.compiler.opt.ir.nodes
 
 import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
 import com.huawei.excelsior.jet.assembler.AsmType
+import com.huawei.excelsior.jet.compiler.bytecode.ArithOp
 import com.huawei.excelsior.jet.compiler.opt.ir.Resources.FrameSlot
 import com.huawei.excelsior.jet.compiler.opt.ir.Universe
 
@@ -786,6 +787,33 @@ trait CangjieNodes { self: Universe =>
 
     def proto(keyType: Type) = Prototype.intern(Proto(keyType))
     def apply(x: Node): Node = proto(x.tpe)(x)
+  }
+
+  class CheckedShiftArgument private(proto: CheckedShiftArgument.Proto)
+    extends NodeWithFixedArgs(proto) with SpinalMemoryNode with ProducesValue with StructurallyUnique {
+    def count = arg(2)
+    def countBits = proto.countBits
+    def resultBits = proto.resultBits
+    def op = proto.op
+    override def canThrow = true
+  }
+
+  object CheckedShiftArgument {
+    case class Proto private[CheckedShiftArgument](countType: Type, resultType: Type, countBits: Int, resultBits: Int, op: ArithOp)
+      extends FixedArgs[CheckedShiftArgument](ControlType, MemoryType, countType)(resultType) with ControlMemoryValueTagged[CheckedShiftArgument] {
+      require(countType.isIntegralType && resultType.isIntegralType)
+      require(countBits > 0 && countBits <= typeSizeInBits(countType))
+      require(op == ArithOp.LSL || op == ArithOp.LSR || op == ArithOp.ASR)
+
+      def newInstance() = new CheckedShiftArgument(this)
+    }
+
+    def proto(countType: Type, resultType: Type, countBits: Int, resultBits: Int, op: ArithOp) = {
+      Prototype.intern(Proto(countType, resultType, countBits, resultBits, op))
+    }
+    def apply(resultType: Type, countBits: Int, resultBits: Int, op: ArithOp)(count: Node): Node = {
+      proto(count.tpe, resultType, countBits, resultBits, op)(count)
+    }
   }
 
   class ArrayBuiltInCopyTo private(proto: ArrayBuiltInCopyTo.Proto) extends NodeWithFixedArgs(proto) with SpinalMemoryNode with NotProducesValue {

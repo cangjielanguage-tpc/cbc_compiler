@@ -202,6 +202,41 @@ trait CHIRParser
       dbgPrinter.debugNodes("All graph after DCE")
     }
 
+    // Implicit exception case numbers; must match Interpretation::Type in implicit_exceptions.h and cbcengine-helper.cj.
+    val lshOverflowID = 10
+    val rshOverflowID = 11
+    val ashOverflowID = 12
+    val lshNegativeShiftID = 14
+    val rshNegativeShiftID = 15
+    val ashNegativeShiftID = 16
+
+    for (n <- all[CheckedShiftArgument]) {
+      val (overshiftID, negativeID) = n.op match {
+        case ArithOp.LSL => (lshOverflowID, lshNegativeShiftID)
+        case ArithOp.LSR => (rshOverflowID, rshNegativeShiftID)
+        case ArithOp.ASR => (ashOverflowID, ashNegativeShiftID)
+        case op => shouldNotReachHere(s"unexpected shift operation: $op")
+      }
+      replaceByCode(n) {
+        def throwIf(condition: Node, implicitExceptionID: Int): Unit = {
+          val branch = If(condition)
+          BBlock(branch.trueExit)
+          callHelperMethod(method, "throwImplicitException", Nil, SignatureType.Int64, Seq(SignatureType.Int64), Seq(LConst(implicitExceptionID)))
+          Halt.afterThrow("implicit exception not thrown")()
+          BBlock(branch.falseExit)
+        }
+
+        val count = n.count
+        // CJNative implementation treats `200u8` as "Negative shift count!" (see tests)
+        // so we have LT/GE checks even for unsigned types
+        val signedCount = BitFieldExtract(count.tpe, 0, n.countBits, signExtension = true, count)
+        throwIf(Cmp(count.tpe, Condition.LT)(signedCount, IntegralConst(count.tpe)(0)), negativeID)
+        throwIf(Cmp(count.tpe, Condition.GE)(signedCount, IntegralConst(count.tpe)(n.resultBits)), overshiftID)
+        // Only the successful path converts the count to the consumer's required type.
+        BitFieldExtract(n.tpe, 0, Math.min(n.countBits, typeSizeInBits(n.tpe)), signExtension = false, count)
+      }
+    }
+
     for (n <- all[Abs]) {
       replaceByCode(n) {
         val arg = n.value
@@ -840,10 +875,16 @@ trait CHIRParser
                   case CHIR.Binary.Kind.Mul => Mul(l, r)
                   case CHIR.Binary.Kind.Div => DivisorCheck()(r); IDivRemOp(tpe, isUnsigned = !signed, isDiv = true)(l, r)
                   case CHIR.Binary.Kind.Mod => DivisorCheck()(r); IDivRemOp(tpe, isUnsigned = !signed, isDiv = false)(l, r)
-                  case CHIR.Binary.Kind.LShift => Shift(ArithOp.LSL, l, BitFieldExtract.Truncate(r)) // TODO explicit overshift check in compiler or runtime
-                  case CHIR.Binary.Kind.RShift =>
-                    val op = if (sig.toAsm.isSigned) ArithOp.ASR else ArithOp.LSR // Cangjie has arithmetic shift in case of signed left operand
-                    Shift(op, l, BitFieldExtract.Truncate(r)) // TODO explicit overshift check in compiler or runtime
+                  case CHIR.Binary.Kind.LShift | CHIR.Binary.Kind.RShift =>
+                    val op = if (e.kind == CHIR.Binary.Kind.LShift) ArithOp.LSL
+                             else if (signed)                       ArithOp.ASR
+                             else                                   ArithOp.LSR
+                    // will throw negative overflow if r does not fit into countBits
+                    // will throw overshift in case r does not fit into resultBits
+                    val shiftArg = CheckedShiftArgument(IntType, countBits = rsig.asInstanceOf[Integral].bits, resultBits = size, op = op)(r)
+                    // actual shift otherwise
+                    Shift(op, l, shiftArg)
+
                   case CHIR.Binary.Kind.And => And(l, r)
                   case CHIR.Binary.Kind.Or => Or(l, r)
                   case CHIR.Binary.Kind.Xor => Xor(l, r)
@@ -857,8 +898,10 @@ trait CHIRParser
                 val larg = CheckedOp.normalizeArg(tpe, width, signed, l)
                 val rarg = e.kind match {
                   case CHIR.Binary.Kind.LShift | CHIR.Binary.Kind.RShift =>
-                    val countSig = rsig.asInstanceOf[Integral]
-                    BitFieldExtract(tpe, 0, Math.min(countSig.bits, typeSizeInBits(tpe)), countSig.signed, r)
+                    val op = if (e.kind == CHIR.Binary.Kind.LShift) ArithOp.LSL
+                             else if (signed)                       ArithOp.ASR
+                             else                                   ArithOp.LSR
+                    CheckedShiftArgument(tpe, countBits = rsig.asInstanceOf[Integral].bits, resultBits = size, op = op)(r)
                   case _ => CheckedOp.normalizeArg(tpe, width, signed, r)
                 }
                 val normalizedArgs = Seq(larg, rarg)

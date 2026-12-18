@@ -1,0 +1,38 @@
+left 0: 87
+right 0: 240
+signedRight 0: -16
+left 7: 128
+right 7: 1
+signedRight 7: -1
+left 8: Overshift: Value of right operand is greater than or equal to the width of left operand!
+right 8: Overshift: Value of right operand is greater than or equal to the width of left operand!
+signedRight 8: Overshift: Value of right operand is greater than or equal to the width of left operand!
+left 32: Overshift: Value of right operand is greater than or equal to the width of left operand!
+right 32: Overshift: Value of right operand is greater than or equal to the width of left operand!
+signedRight 32: Overshift: Value of right operand is greater than or equal to the width of left operand!
+left 18949: Overshift: Value of right operand is greater than or equal to the width of left operand!
+right 18949: Overshift: Value of right operand is greater than or equal to the width of left operand!
+signedRight 18949: Overshift: Value of right operand is greater than or equal to the width of left operand!
+left 4294967303: Overshift: Value of right operand is greater than or equal to the width of left operand!
+right 4294967303: Overshift: Value of right operand is greater than or equal to the width of left operand!
+signedRight 4294967303: Overshift: Value of right operand is greater than or equal to the width of left operand!
+left -1: Overshift: Negative shift count!
+right -1: Overshift: Negative shift count!
+signedRight -1: Overshift: Negative shift count!
+left -256: Overshift: Negative shift count!
+right -256: Overshift: Negative shift count!
+signedRight -256: Overshift: Negative shift count!
+unsignedCount 127: Overshift: Value of right operand is greater than or equal to the width of left operand!
+unsignedCount 128: Overshift: Negative shift count!
+unsignedCount 200: Overshift: Negative shift count!
+wideLeft 63: 9223372036854775808
+wideLeft 64: Overshift: Value of right operand is greater than or equal to the width of left operand!
+wideLeft max: Overshift: Negative shift count!
+shortCount 15: 32768
+shortCount 16: Overshift: Value of right operand is greater than or equal to the width of left operand!
+shortCount -1: Overshift: Negative shift count!
+localCatch=128
+localCatch=Overshift: Value of right operand is greater than or equal to the width of left operand!
+localCatch=Overshift: Negative shift count!
+immediate=128
+0
