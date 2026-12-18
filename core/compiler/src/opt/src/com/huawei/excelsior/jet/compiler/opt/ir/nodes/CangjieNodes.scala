@@ -436,21 +436,17 @@ trait CangjieNodes { self: Universe =>
     }
   }
 
-  class LoadTypeInfo private(proto: LoadTypeInfo.Proto)
-    extends FloatingNodeWithFixedArgs(proto) with CompositeNode with ControlledNode {
-    def target: SignatureType = proto.target
+  class LoadTypeInfo private(val target: SignatureType)
+    extends CachedLeafNode[LoadTypeInfo](AddrType) with CompositeNode with FloatingNode {
+    assert(!target.containsTypeVariables, target)
+
+    def cacheKey = target
   }
 
   object LoadTypeInfo {
-    case class Proto private[LoadTypeInfo](target: SignatureType)
-      extends FixedArgs[LoadTypeInfo](ControlType)(AddrType) with PrototypeStrictNodeClass[LoadTypeInfo, LoadTypeInfo] {
-      assert(!target.containsTypeVariables, target)
-      def newInstance() = new LoadTypeInfo(this)
-    }
-
     def apply(x: SignatureType) = proto(x)()
 
-    def proto(x: SignatureType) = Prototype.intern(Proto(x))
+    def proto(x: SignatureType) = Prototype.intern(new LoadTypeInfo(x))
   }
 
   class LoadTypeInfoGeneric private(proto: LoadTypeInfoGeneric.Proto)
