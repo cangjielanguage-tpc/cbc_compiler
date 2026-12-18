@@ -230,24 +230,24 @@ private[cbc] object CFuncWrapperGenerator {
     }
 
     def typeName(t: SignatureType): String = t match {
-      case Void | Unit | Nothing    => "void"
-      case Boolean                 => "_Bool"
-      case Int8                    => "int8_t"
-      case UInt8                   => "uint8_t"
-      case Int16                   => "int16_t"
-      case UInt16                  => "uint16_t"
-      case Int32                   => "int32_t"
-      case UInt32 | UnicodeChar32   => "uint32_t"
-      case Int64                   => "int64_t"
-      case UInt64                  => "uint64_t"
-      case AddrInt                 => "intptr_t"
-      case AddrUInt                => "uintptr_t"
-      case Float16                 => "_Float16"
-      case Float32                 => "float"
-      case Float64                 => "double"
-      case BString                 => "char*"
+      case Void | Unit | Nothing      => "void"
+      case Boolean                    => "_Bool"
+      case Int8                       => "int8_t"
+      case UInt8                      => "uint8_t"
+      case Int16                      => "int16_t"
+      case UInt16                     => "uint16_t"
+      case Int32                      => "int32_t"
+      case UInt32 | UnicodeChar32     => "uint32_t"
+      case Int64                      => "int64_t"
+      case UInt64                     => "uint64_t"
+      case AddrInt                    => "intptr_t"
+      case AddrUInt                   => "uintptr_t"
+      case Float16                    => "_Float16"
+      case Float32                    => "float"
+      case Float64                    => "double"
+      case BString                    => "char*"
       case CPointer(t: SignatureType) => s"${typeName(t)}*"
-      case _ => names.getOrElse(t, shouldNotReachHere(s"Unsupported or unregistered CFunc wrapper type: $t"))
+      case _                          => names.getOrElse(t, shouldNotReachHere(s"Unsupported or unregistered CFunc wrapper type: $t"))
     }
 
     def emit(out: TextOutput): Unit = {

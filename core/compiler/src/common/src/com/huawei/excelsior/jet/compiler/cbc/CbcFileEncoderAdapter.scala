@@ -20,8 +20,7 @@ import com.huawei.excelsior.jet.compiler.TypeProvider
 import com.huawei.excelsior.jet.compiler.abi.XTableGenerator
 import com.huawei.excelsior.jet.compiler.abi.cbc.PlatformCBC
 import com.huawei.excelsior.jet.compiler.cangjie.CangjieEnumInfo
-import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.GenerationTarget.CBC
-import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.{GenerationTarget, env}
+import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.env
 import com.huawei.excelsior.jet.compiler.cbc.CbcSignatureAdapter.toCbc
 import com.huawei.excelsior.jet.compiler.ir.Modifiers
 import com.huawei.excelsior.jet.compiler.ir.Modifiers.Modifier
@@ -55,7 +54,7 @@ object CbcFileEncoderAdapter {
     "$P$" + aotName
   }
 
-  def generate(builder: CbcFileFormat.Builder, output: Path, generationTarget: GenerationTarget = CBC): Unit = {
+  def generate(builder: CbcFileFormat.Builder, output: Path): Unit = {
     for (t <- typeDefs.accumulate) {
       TypeWrapper(t).build(builder.newTypeBuilder())
       if (t.isCangjieExtend && t.getDeclaredSuperInterfaces.nonEmpty && t.isCHIRDef) {
@@ -99,16 +98,15 @@ object CbcFileEncoderAdapter {
     builder.addForeignLibs((foreignLibs :+ "stdFFI").distinct.mkString(":"))
 
     val result = builder.build()
-    if (generationTarget == CBC) {
-      val wrappers = methodsCode.keysIterator.filter(_.isCangjieCFFIWrapper).toSeq
-      CFuncWrapperGenerator.generate(
-        wrappers,
-        output,
-        targetPlatform.asInstanceOf[PlatformCBC],
-        Option(env.valueOfOrNull(StrOption.CangjieHome)).filter(_.nonEmpty),
-        env.enabled(BoolOption.KeepCFuncWrapperSource)
-      )
-    }
+    val wrappers = methodsCode.keysIterator.filter(_.isCangjieCFFIWrapper).toSeq
+    CFuncWrapperGenerator.generate(
+      wrappers,
+      output,
+      targetPlatform.asInstanceOf[PlatformCBC],
+      Option(env.valueOfOrNull(StrOption.CangjieHome)).filter(_.nonEmpty),
+      env.enabled(BoolOption.KeepCFuncWrapperSource)
+    )
+
     Using.resource(DataOutput.from(output)) { out =>
       val encoder = CbcFileEncoder(result)
       encoder.generate(out)
