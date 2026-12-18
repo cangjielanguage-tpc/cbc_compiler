@@ -73,7 +73,7 @@ trait CbcSymbolAdapter extends SymbolAdapter {
     case symbol: MethodReference =>
       val mt = symbol.methodType
       if (mt.callKind == CJ_CFUNC) {
-        val sig = mt.signature.toCbc
+        val sig = mt.signature.copy(parameterTypes = mt.parameterTypes.drop(mt.startSpecialParamsCount).toSeq).toCbc
         return CbcFileFormat.MethodReference("<cfunc>", CbcFileFormat.BuiltinSignature.Void, sig, methodRefFlags(mt))
       }
       val declaringClass = symbol.method.getDeclaringClass

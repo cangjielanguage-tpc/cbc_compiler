@@ -50,6 +50,7 @@ def parse_args(args):
     out_dir = ""
     temps = "temps"
     native_names = []
+    native_objects = []
     lib_paths = []
     i = 0
     while i < len(args):
@@ -94,12 +95,16 @@ def parse_args(args):
             # --whole-archive matters for archives: members are referenced only
             # via dlsym at runtime, so the linker would otherwise drop them all.
             name = arg[:-2]
-            run(["cc", "-shared", "-Wl,-Bsymbolic", "-Wl,--whole-archive", arg,
-                 "-Wl,--no-whole-archive", "-o", f"lib{name}.so"])
+            native_objects.append((arg, name))
             native_names.append(name)
             i += 1
         else:
             i += 1
+    cxx_libs = ["-lstdc++"] if "stdc++" in native_names else []
+    for arg, name in native_objects:
+        run(["cc", "-shared", "-Wl,-Bsymbolic", "-Wl,--whole-archive", arg,
+             "-Wl,--no-whole-archive", *cxx_libs, "-o", f"lib{name}.so"])
+
     if out_dir and not out.startswith("/"):
         out = out_dir + "/" + out
     return out, native_names, lib_paths, temps
@@ -135,7 +140,7 @@ def genlibrary(out, names, lib_dirs, temps):
     cmd = ["cbc-compiler",
            *sorted(glob.glob(temps + "/*.chir")), "+genlibrary", f"-outputname={out}"]
     if foreign:
-        cmd.append("-foreignlibs=" + ",".join(foreign))
+        cmd.append("-foreignlibs=" + ":".join(foreign))
     run(cmd)
 
 

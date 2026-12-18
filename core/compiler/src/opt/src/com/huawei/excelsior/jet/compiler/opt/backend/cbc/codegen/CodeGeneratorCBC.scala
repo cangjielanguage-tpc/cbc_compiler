@@ -1129,6 +1129,7 @@ trait CodeGeneratorCBC
           case UniversalGeneric.InvokeMethodWithGenericContext(mr) => genericCall(mr)
           case VirtualStaticCall() => virtualStaticCall()
           case AnyDirectCall(_) => directCall()
+          case DirectCall(method) if call.methodType.isCFunc && method.isCangjieCFFIWrapper => indirectCall()
           case DirectCall(method) if !targetRef.hasMethod => directCCall(method)
           case AnyVirtualCall() => virtualCall()
           case CJIntrinsic(intrinsicType) => intrinsicCall(intrinsicType)
