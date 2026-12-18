@@ -822,7 +822,7 @@ trait CHIRParser
                   case _ => shouldNotReachHere(s"unexpected floating point exponent type: $rsig")
                 }
                 val target = resolver.findClass(pkg.name).get.findDeclaredMethodOrNull(xstr(name), null)
-                callMethod(new MethodReference(target, MAK.STATIC), None, None, Float64,
+                callMethod(method, new MethodReference(target, MAK.STATIC), None, None, Float64,
                   Seq(Float64, rsig), Seq(l, r), None)
               case x => shouldNotReachHere(s"unexpected floating point binary expression: ${e.kind}")
             }
@@ -969,7 +969,7 @@ trait CHIRParser
           case Some(sf) =>
             val symRefType = asClassType(sf.refType)
             ensurePrepared(symRefType)
-            packageInitCheck(symRefType)
+            packageInitCheck(method, symRefType)
         }
 
         val ValueSig(host) = memBase
@@ -1003,7 +1003,7 @@ trait CHIRParser
           case Some(sf) =>
             val symRefType = asClassType(sf.refType)
             ensurePrepared(symRefType)
-            packageInitCheck(symRefType)
+            packageInitCheck(method, symRefType)
         }
 
         val ValueSig(host) = memBase
@@ -1116,7 +1116,7 @@ trait CHIRParser
               case Some(sf) =>
                 val symRefType = asClassType(sf.refType)
                 ensurePrepared(symRefType)
-                packageInitCheck(symRefType)
+                packageInitCheck(method, symRefType)
             }
 
             val fields = fieldChain(host, chirPath, maybeBoxed = staticField.isEmpty && mem.tpe == TRefType)
@@ -1216,7 +1216,7 @@ trait CHIRParser
           }
 
           val retType = resolver.typeSig(e.resultTpe)
-          val call = callMethod(target, outerType, thisType, retType, paramTypes, args, None)
+          val call = callMethod(method, target, outerType, thisType, retType, paramTypes, args, None)
 
           for (a <- args) ReinterpretCast.skip(a) match {
             case p: InoutParam =>
@@ -1368,7 +1368,7 @@ trait CHIRParser
         }
 
         val args = sourceArgVals.map(state.apply)
-        val call = callMethod(target, Some(refType), Some(thisType), retType, isigParams, args, thisTypeInfo)
+        val call = callMethod(interpreter.method, target, Some(refType), Some(thisType), retType, isigParams, args, thisTypeInfo)
         state(e) = call
 
       case e: CHIR.InstanceOf =>
@@ -1760,7 +1760,7 @@ trait CHIRParser
             val base = array match {
               case global: CHIR.GlobalVar =>
                 val field = staticFieldRef(global)
-                packageInitCheck(asClassType(field.refType))
+                packageInitCheck(method, asClassType(field.refType))
                 GetStaticFieldSeqRef(DerivedPtr.Global(), field)
               case _ => state(array)
             }
@@ -1773,7 +1773,7 @@ trait CHIRParser
             var value = array match {
               case global: CHIR.GlobalVar =>
                 val field = staticFieldRef(global)
-                packageInitCheck(asClassType(field.refType))
+                packageInitCheck(method, asClassType(field.refType))
                 GetStaticFieldSeqRef(DerivedPtr.Global(), field)
               case _ => state(array)
             }
@@ -2513,7 +2513,7 @@ trait CHIRParser
               val symRefType = asClassType(staticField.refType)
 
               ensurePrepared(symRefType)
-              packageInitCheck(symRefType)
+              packageInitCheck(method, symRefType)
 
               val value = state(valueVar)
               if (needsCopy(staticField.fieldType)) {
@@ -2824,7 +2824,7 @@ trait CHIRParser
             }
 
             ensurePrepared(PreparationRequired.forInvoke(target))
-            packageInitCheck(target.refClass)
+            packageInitCheck(interpreter.method, target.refClass)
             VArrayFillByLambda(arrayType, target)(maybeDerivedPtrBase(mem), mem, initializer)
         }
         state(e) = mem
@@ -3070,7 +3070,7 @@ trait CHIRParser
         case IK.OverflowCheckedInc | IK.OverflowCheckedDec | IK.OverflowCheckedNeg => (Seq(intSig), Seq(intSig))
         case _ => (Seq(intSig), Seq(intSig, intSig))
       }
-      callHelperMethod(helperName, typeArgs, opt, paramTypes, args)
+      callHelperMethod(method, helperName, typeArgs, opt, paramTypes, args)
     }
 
     private def lowerUnaryOverflowIntrinsic(method: Method, e: CHIR.Intrinsic, kind: CHIR.Intrinsic.Kind, args: Seq[Node]): Node = {
@@ -3241,7 +3241,7 @@ trait CHIRParser
     startArgs ++ args ++ genericParams ++ endArgs
   }
 
-  private def callMethod(target: MethodReference, outerTypeInfo: Option[SignatureType], thisType: Option[SignatureType], retType: SignatureType, _paramTypes: Seq[SignatureType], _args: Seq[Node], thisTypeInfo: Option[Node]): Node = {
+  private def callMethod(caller: Method, target: MethodReference, outerTypeInfo: Option[SignatureType], thisType: Option[SignatureType], retType: SignatureType, _paramTypes: Seq[SignatureType], _args: Seq[Node], thisTypeInfo: Option[Node]): Node = {
     import SpecialParameter.*
 
     val (receiver, receiverType, args, paramTypes) = if (!target.hasMethod || target.method.isStatic) {
@@ -3363,7 +3363,7 @@ trait CHIRParser
 
     ensurePrepared(PreparationRequired.forInvoke(target))
 
-    packageInitCheck(target.refClass)
+    packageInitCheck(caller, target.refClass)
 
     val call = if (target.methodType.hasThisTypeInfoParameter && target.accessKind == MAK.STATIC_VIRTUAL) {
       if (target.refType.sigType.containsTypeVariables) {
@@ -3431,9 +3431,9 @@ trait CHIRParser
   }
 
   /** Inserts package initialization check before load of global or static variable from another package. */
-  private def packageInitCheck(klass: SymClassType): Unit = {
+  private def packageInitCheck(caller: Method, klass: SymClassType): Unit = {
     val anotherPackage = klass.getCangjiePackage
-    val thisPackage = method.getDeclaringClass.getCangjiePackage
+    val thisPackage = caller.getDeclaringClass.getCangjiePackage
     if (anotherPackage != null && anotherPackage != thisPackage) {
       PackageInitCheck(anotherPackage)()
     }
@@ -3442,7 +3442,7 @@ trait CHIRParser
   private val helperPkgName = xstr("cangjie.runtime.cbcengine.helper")
 
   /** Looks up a cbcengine-helper method by name and arity, instantiates it, and calls it. */
-  private def callHelperMethod(name: String, typeArgs: Seq[SignatureType], retType: SignatureType, paramTypes: Seq[SignatureType], args: Seq[Node]): Node = {
+  private def callHelperMethod(caller: Method, name: String, typeArgs: Seq[SignatureType], retType: SignatureType, paramTypes: Seq[SignatureType], args: Seq[Node]): Node = {
     val helperPkg = typeProvider.findClass(helperPkgName)
     assert(helperPkg != null, "cbcengine-helper package")
     val helper = helperPkg.getDeclaredMethods.find { m =>
@@ -3455,7 +3455,7 @@ trait CHIRParser
     } else {
       base
     }
-    callMethod(target, Some(refType), None, retType, paramTypes, args, None)
+    callMethod(caller, target, Some(refType), None, retType, paramTypes, args, None)
   }
 
   private def maybeDerivedPtrBase(rcv: Node): Node = DerivedPtr.Proxy.resolve(rcv)
