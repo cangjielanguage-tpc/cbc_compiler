@@ -109,6 +109,8 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
   override def mayBeUsedAsImmediate(use: Edge): Boolean = {
     use.source.isInstanceOf[Constant] && ((use, use.source) match {
+      case (Call.Target(call @ DirectCall(method)), _) if call.methodType.isCFunc && method.isCangjieCFFIWrapper => false
+
       case (Cmp.SecondArg(cmp), _: AnyNull | IntegralConst(_)) => true
 
       case (CheckedOp.SecondtValueArg(cop), IntegralConst(_)) => cop.kind != CheckedOp.Kind.DIV
