@@ -13,11 +13,7 @@ sources live under `standalone/`):
   to load precompiled std CBCs instead of the AOT std library and use CBC builtins).
 
 The launcher locates `libstdFFI`, the native std helpers, through its runtime
-search path for `<toolchain>/lib`. CI builds separate CBCs for these `cjcbc` packages:
-`std.core`, `std.math`, `std.convert`, `std.collection`, `std.binary`, `std.io`,
-`std.time`, `std.sync`, `std.fs`, `std.process`, `std.env`, `std.overflow`,
-`std.random`, `std.math.numeric` and `std.ref`. The runner leaves std CHIRs out
-of test compilation.
+search path for `<toolchain>/lib`.
 
 Launcher options must precede the target CBC file; arguments after it are
 passed to the test program.
