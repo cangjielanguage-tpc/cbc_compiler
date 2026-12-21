@@ -15,17 +15,11 @@ import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector.LiveSt
 import com.huawei.excelsior.jet.compiler.Env.isStandalone
 import com.huawei.excelsior.jet.compiler.Environment
 import com.huawei.excelsior.jet.compiler.abi.XTableGenerator
-import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.GenerationTarget
-import com.huawei.excelsior.jet.compiler.cbc.CBCFileGenerator.GenerationTarget.CBC
 import com.huawei.excelsior.jet.compiler.options.StrOption
 import com.huawei.excelsior.jet.compiler.symlevel.{Method, SignatureType}
 import xscala.io.Path
 
 object CBCFileGenerator {
-
-  enum GenerationTarget {
-    case CBC, EXE, STDLIB
-  }
 
   val coldStringsForWorkersOut = "cold_strings.pdb"
 
@@ -35,8 +29,8 @@ object CBCFileGenerator {
 
   private[compiler] lazy val localNameSuffix: String = "$cbc$" + Path(env.valueOf(StrOption.OutputName)).name
 
-  def generate(builder: CbcFileFormat.Builder, output: Path, generationTarget: GenerationTarget = CBC): Unit = {
-    CbcFileEncoderAdapter.generate(builder, output, generationTarget)
+  def generate(builder: CbcFileFormat.Builder, output: Path): Unit = {
+    CbcFileEncoderAdapter.generate(builder, output)
   }
 
   def sendCode = CbcFileEncoderAdapter.sendCode

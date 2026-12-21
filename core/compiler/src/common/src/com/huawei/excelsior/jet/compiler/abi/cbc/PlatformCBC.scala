@@ -14,7 +14,7 @@ import com.huawei.excelsior.jet.assembler.cbc.Register.IR.{IR12, IR7}
 import com.huawei.excelsior.jet.assembler.cbc.Register.{FR, IR}
 import com.huawei.excelsior.jet.compiler.abi.cbc.PlatformCBC.tailReg
 import com.huawei.excelsior.jet.compiler.abi.{ABI, Platform}
-import com.huawei.excelsior.jet.compiler.symlevel.MethodType
+import com.huawei.excelsior.jet.compiler.symlevel.{MethodType, TypeKind}
 import xscala.properties.OS
 
 object PlatformCBC {
@@ -31,7 +31,7 @@ object PlatformCBC {
   }
 }
 
-class PlatformCBC(os: OS, targetCPUArch: Arch, isStandalone: Boolean) extends Platform[IR, FR, ABI[IR, FR]](CBC, os,
+class PlatformCBC(os: OS, val targetCPUArch: Arch, isStandalone: Boolean) extends Platform[IR, FR, ABI[IR, FR]](CBC, os,
   stackPointer        = null,
   framePointer        = null,
   linkRegister        = null,
@@ -41,6 +41,13 @@ class PlatformCBC(os: OS, targetCPUArch: Arch, isStandalone: Boolean) extends Pl
   frameAlignment      = -1,
   forceFrameAlignment = false,
 ) {
+  // OS currently represents Darwin as Linux. Wrapper generation is host-native.
+  val isDarwin: Boolean = System.getProperty("os.name").startsWith("Mac")
+
+  def stackArgSize(kind: TypeKind): Int = {
+    if (targetCPUArch == ARM64 && isDarwin) kind.toAsm.sizeInBytes else 8
+  }
+
   override def abi(methodType: MethodType) = {
     targetCPUArch match {
       case CBC => new ABICBC(methodType)
