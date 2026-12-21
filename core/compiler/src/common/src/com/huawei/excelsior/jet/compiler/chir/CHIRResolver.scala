@@ -63,6 +63,16 @@ class CHIRResolver(val pkg: CHIR.Package, private val env: Environment) {
     case _ if v.kind == CHIR.Func.Kind.MainEntry => "user.main"
   }
 
+  private def isLocalClassSpecialization(d: CHIR.CustomTypeDef): Boolean = d match {
+    // interfaces are not instantiated, structs and enums are marked INTERNAL, so only classes are handled here
+    case d: CHIR.ClassDef =>
+      val genericDef = d.tpe.typeDef // specialization and generic class have separate import flags
+      // when cjc generates generic instantiated classes, it sets GENERIC_INSTANTIATED tag, but does not set IMPORTED tag
+      d.isClass && !isImported(d) && !d.attributes.contains(Attribute.NonRecompile) &&
+        genericDef.attributes.contains(Attribute.Generic) && isImported(genericDef) && genericDef.packageName != pkg.name
+    case _ => false
+  }
+
   def symName(v: CHIR.CustomTypeDef | CHIR.CustomType | CHIR.GlobalVar | CHIR.FuncSig): String = {
     def typeDefName(v: CHIR.CustomTypeDef): String = {
       val srcName = v.srcCodeIdentifier
@@ -75,7 +85,8 @@ class CHIRResolver(val pkg: CHIR.Package, private val env: Environment) {
       // encodes the full functional type and they are shared across packages.
       val suffix = if (isLambda(v.tpe)) {
         s"$$pkg$$${pkg.name}$$"
-      } else if (env.enabled(BoolOption.CbcOnly) && isGenericInstantiated(v) && v.isInternal) {
+      } else if (env.enabled(BoolOption.CbcOnly) && isGenericInstantiated(v) &&
+          (v.isInternal || isLocalClassSpecialization(v))) {
         // each CBC can define a different subset of the specialization's methods
         CBCFileGenerator.localNameSuffix
       } else {
