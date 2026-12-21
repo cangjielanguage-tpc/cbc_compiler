@@ -479,14 +479,14 @@ trait CangjieNodes { self: Universe =>
   }
 
   class GenericTypeArg private(proto: GenericTypeArg.Proto)
-    extends FloatingNodeWithFixedArgs(proto) with CompositeNode with ControlledNode {
+    extends FloatingNodeWithFixedArgs(proto) with CompositeNode {
     def idx: Int = proto.idx
-    def typeInfo = arg(1)
+    def typeInfo = arg(0)
   }
 
   object GenericTypeArg {
     case class Proto private[GenericTypeArg](idx: Int)
-      extends FixedArgs[GenericTypeArg](ControlType, AddrType)(AddrType) with PrototypeStrictNodeClass[GenericTypeArg, GenericTypeArg] {
+      extends FixedArgs[GenericTypeArg](AddrType)(AddrType) with PrototypeStrictNodeClass[GenericTypeArg, GenericTypeArg] {
       assert(idx >= 0)
       def newInstance() = new GenericTypeArg(this)
     }
