@@ -437,7 +437,7 @@ trait CangjieNodes { self: Universe =>
   }
 
   class LoadTypeInfo private(val target: SignatureType)
-    extends CachedLeafNode[LoadTypeInfo](AddrType) with CompositeNode with FloatingNode {
+    extends CachedLeafNode[LoadTypeInfo](AddrType) with FloatingNode {
     assert(!target.containsTypeVariables, target)
 
     def cacheKey = target
@@ -450,7 +450,7 @@ trait CangjieNodes { self: Universe =>
   }
 
   class LoadTypeInfoGeneric private(proto: LoadTypeInfoGeneric.Proto)
-    extends FloatingNodeWithFixedArgs(proto) with CompositeNode {
+    extends FloatingNodeWithFixedArgs(proto) {
     def target: SignatureType = proto.target
   }
 
@@ -479,7 +479,7 @@ trait CangjieNodes { self: Universe =>
   }
 
   class GenericTypeArg private(proto: GenericTypeArg.Proto)
-    extends FloatingNodeWithFixedArgs(proto) with CompositeNode {
+    extends FloatingNodeWithFixedArgs(proto) {
     def idx: Int = proto.idx
     def typeInfo = arg(0)
   }
