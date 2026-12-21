@@ -24,7 +24,7 @@ class CbcFileEncoderSuite extends AnyFunSuite with Matchers {
     CbcFileEncoder(builder.build()).generate(buffer)
     val bytes = buffer.toByteArray
     val header = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-    var position = header.getInt(32)
+    var position = header.getInt(12)
     def uleb(): Int = {
       var result = 0
       var shift = 0

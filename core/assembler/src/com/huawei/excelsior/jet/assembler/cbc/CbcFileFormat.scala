@@ -338,8 +338,6 @@ object CbcFileFormat {
   case class StaticFieldAotData(linkageName: String) extends AotData
   case class InstanceFieldAotData(ordinal: Int) extends AotData
 
-  case class IndexedAotData(index: Index, aotData: AotData)
-
   trait Builder {
     def newTypeBuilder(): Type.Builder
     def newExtensionBuilder(): Extension.Builder

@@ -20,7 +20,6 @@ import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Fixups
 import xscala.io.{ByteBuffer, DataOutput, LEB128Encoder, TextOutput}
 import xscala.util.MathUtils
 
-import scala.annotation.nowarn
 import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
 
@@ -106,11 +105,9 @@ enum StatTag(val name: String, val children: StatTag*) {
   case MethodRef extends StatTag("method references")
   case TypeDef extends StatTag("type definitions")
   case Extension extends StatTag("extensions")
-  case AotData extends StatTag("aot data")
 
   case TypeIndex extends StatTag("type index")
   case RefIndex extends StatTag("ref index")
-  case AotDataTables extends StatTag("aot data tables")
 
   lazy val isRoot = !StatTag.values.exists(_.children.contains(this))
 }
@@ -131,13 +128,6 @@ class CbcFileEncoder(file: CbcFile) { self =>
   private val extensionPool = DedupPool(CountingPool(new ExtensionPool with PoolView with GlobalPool, statistics.listener(StatTag.Extension)))
   private val typeIndex = new MemberTable[Type](CountingPool(new TypePool with PoolView with GlobalPool, statistics.listener(StatTag.TypeDef)))
 
-  private val aotTablePool = DedupPool(CountingPool(new AotDataPool with PoolView with GlobalPool, statistics.listener(StatTag.AotData)))
-  private val directCallAotTable = new AotTable(aotTablePool)
-  private val virtualCallAotTable = new AotTable(aotTablePool)
-  private val interfaceCallAotTable = new AotTable(aotTablePool)
-  private val staticFieldAotTable = new AotTable(aotTablePool)
-  private val instanceFieldAotTable = new AotTable(aotTablePool)
-
   // TODO: To support regions:
   //       1. Write current region index to MethodCode and definitions.
   //       2. Make MethodCode fixup resolution non-destructive, so it could be repeated again on index overflow.
@@ -146,8 +136,8 @@ class CbcFileEncoder(file: CbcFile) { self =>
   //       4. Advance `regionIndex` on index overflow and re-build following tables.
   // private var regionIndex = 0
   private val signatures = new SignatureTableWrapper(SignatureTable(signaturePool))
-  private val fieldRefs = new FieldRefTable(fieldRefPool) with PoolView with GlobalPool
-  private val methodRefs = new MethodRefTable(methodRefPool) with PoolView with GlobalPool
+  private val fieldRefs = new DataTable(fieldRefPool)
+  private val methodRefs = new DataTable(methodRefPool)
 
   private val extensions = mutable.ArrayBuffer.empty[Int]
 
@@ -164,11 +154,6 @@ class CbcFileEncoder(file: CbcFile) { self =>
     def methodCodes = self.methodCodes
     def methodRefs = self.methodRefs
     def fieldRefs = self.fieldRefs
-    def directCallAotTable = self.directCallAotTable
-    def virtualCallAotTable = self.virtualCallAotTable
-    def interfaceCallAotTable = self.interfaceCallAotTable
-    def staticFieldAotTable = self.staticFieldAotTable
-    def instanceFieldAotTable = self.instanceFieldAotTable
   }
 
   def printStats(out: TextOutput): Unit = statistics.print(out)
@@ -194,12 +179,6 @@ class CbcFileEncoder(file: CbcFile) { self =>
     val typeIndexOffs = layout.offset() // type_idx_offs
     val poolOffset = layout.offset()
 
-    val directCallAotTableOffset = layout.offset()
-    val virtualCallAotTableOffset = layout.offset()
-    val interfaceCallAotTableOffset = layout.offset()
-    val staticFieldAotTableOffset = layout.offset()
-    val instanceFieldAotTableOffset = layout.offset()
-
     val extensionsOffset = layout.offset()
 
     val indexSectionOffs = layout.offset() // index_section_off[0]
@@ -214,13 +193,6 @@ class CbcFileEncoder(file: CbcFile) { self =>
 
     layout.setStatListener(statistics.listener(StatTag.TypeIndex))
     typeIndexOffs.elem = layout.bytes(typeIndex.asByteArray())
-
-    layout.setStatListener(statistics.listener(StatTag.AotDataTables))
-    directCallAotTableOffset.elem = layout.bytes(directCallAotTable.asByteArray())
-    virtualCallAotTableOffset.elem = layout.bytes(virtualCallAotTable.asByteArray())
-    interfaceCallAotTableOffset.elem = layout.bytes(interfaceCallAotTable.asByteArray())
-    staticFieldAotTableOffset.elem = layout.bytes(staticFieldAotTable.asByteArray())
-    instanceFieldAotTableOffset.elem = layout.bytes(instanceFieldAotTable.asByteArray())
 
     layout.setStatListener(statistics.listener(StatTag.RefIndex))
     val methodRefIndex  = layout.bytes(methodRefs.asByteArray())
@@ -420,11 +392,6 @@ private trait PoolProvider {
   def methodCodes: Pool[MethodCode]
   def methodRefs: DataTable[MethodReference]
   def fieldRefs: DataTable[FieldReference]
-  def directCallAotTable: AotTable
-  def virtualCallAotTable: AotTable
-  def interfaceCallAotTable: AotTable
-  def staticFieldAotTable: AotTable
-  def instanceFieldAotTable: AotTable
 }
 
 private trait Table[Data] {
@@ -478,48 +445,6 @@ private class SignatureTableWrapper(val underlying: SignatureTable) extends Tabl
   def size: Index = underlying.size
   def serialize(out: DataOutput): Unit = underlying.serialize(out)
   def asByteArray(): Array[Byte] = underlying.asByteArray()
-}
-
-private class MethodRefTable(pool: Pool[MethodReference]) extends DataTable[MethodReference](pool) {
-  self: RawPool with PoolProvider =>
-
-  override def add(data: MethodReference): Index = {
-    val idx = super.add(data)
-    data.aotData.foreach {
-      case x: DirectCallAotData => directCallAotTable.add(idx, IndexedAotData(idx, x))
-      case x: VirtualCallAotData => virtualCallAotTable.add(idx, IndexedAotData(idx, x))
-      case x: InterfaceCallAotData => interfaceCallAotTable.add(idx, IndexedAotData(idx, x))
-      case _ =>
-    }
-    idx
-  }
-}
-
-private class FieldRefTable(pool: Pool[FieldReference]) extends DataTable[FieldReference](pool) {
-  self: RawPool with PoolProvider =>
-
-  @nowarn("msg=match may not be exhaustive")
-  override def add(data: FieldReference): Index = {
-    val idx = super.add(data)
-
-    def appendAotData(fr: SingleFieldReference): Unit = {
-      fr.aotData.get match {
-        case x: StaticFieldAotData => staticFieldAotTable.add(idx, IndexedAotData(idx, x))
-        case x: InstanceFieldAotData => instanceFieldAotTable.add(idx, IndexedAotData(idx, x))
-      }
-    }
-
-    data match {
-      case fr: SingleFieldReference =>
-        fr.refType match {
-          case _: AotTypeSignature => appendAotData(fr)
-          case Box(_: AotTypeSignature) => appendAotData(fr)
-          case _: (TypeSignature | OptionSignature | Tuple | PrimitiveEnum | UnionEnum | Box) =>
-        }
-      case _ => // has no associated AOT data
-    }
-    idx
-  }
 }
 
 private abstract class BucketBasedHashTable[Key, Data](pool: Pool[Data]) {
@@ -588,10 +513,6 @@ private class MemberTable[Data <: Named](pool: Pool[Data]) extends BucketBasedHa
     }
     h
   }
-}
-
-private class AotTable(pool: Pool[IndexedAotData]) extends BucketBasedHashTable[Index, IndexedAotData](pool) {
-  override def hash(idx: Index): Int = idx
 }
 
 private trait RawPool {
@@ -728,10 +649,21 @@ private class SignaturePool extends Pool[Signature] { self: RawPool with PoolPro
 private class FieldReferencePool extends Pool[FieldReference] { self: RawPool with PoolProvider =>
   override def add(data: FieldReference): Offset = put { output => data match {
     case single: SingleFieldReference =>
-      output.putByte(FieldRefTag.Single.tag)
+      val aotKind = single.aotData match {
+        case Some(_: StaticFieldAotData)   => 0x40
+        case Some(_: InstanceFieldAotData) => 0x80
+        case None => 0
+        case _    => throw new IllegalArgumentException("Field reference requires field AOT data")
+      }
+      output.putByte(FieldRefTag.Single.tag | aotKind)
       output.putW32(strings.add(single.name))
       output.putULEB(signatures.add(single.refType))
       output.putULEB(signatures.add(single.fieldType))
+      single.aotData.foreach {
+        case StaticFieldAotData(linkageName) => output.putW32(strings.add(linkageName))
+        case InstanceFieldAotData(ordinal)   => output.putW32(ordinal)
+        case _ =>
+      }
     case constIdx: ConstIndexFieldReference =>
       output.putByte(FieldRefTag.ConstIndex.tag)
       output.putW32(constIdx.idx)
@@ -761,7 +693,16 @@ private class MethodReferencePool extends Pool[MethodReference] { self: RawPool 
     output.putULEB(signatures.add(data.refType))
     output.putULEB(signatures.add(data.signature))
 
+    require(data.aotData.forall {
+      case _: (DirectCallAotData | VirtualCallAotData | InterfaceCallAotData) => true
+      case _ => false
+    }, "Method reference requires call AOT data")
+    require((flags & MethodRefFlag.CJN_AOT.mask) == 0 || data.aotData.nonEmpty,
+      "CJN_AOT method reference requires AOT data")
     if (hasTVars) output.putULEB(signatures.add(Tuple(data.typeVars)))
+    if ((flags & MethodRefFlag.CJN_AOT.mask) != 0) {
+      Utils.writeAotData(output, data.aotData.get, strings)
+    }
   }
 }
 
@@ -1003,26 +944,21 @@ private class ExtensionPool extends Pool[Extension] { self: RawPool with PoolPro
   }
 }
 
-private class AotDataPool extends Pool[IndexedAotData] { self: RawPool with PoolProvider =>
-  override def add(data: IndexedAotData): Offset = put { output =>
-    output.putW32(data.index)
-    data.aotData match {
-      case DirectCallAotData(linkageName) =>
-        output.putW32(strings.add(linkageName))
-      case VirtualCallAotData(vnum, extDefNum) =>
-        output.putW16(vnum)
-        output.putW16(extDefNum)
-      case InterfaceCallAotData(inum) =>
-        output.putW16(inum)
-      case StaticFieldAotData(linkageName) =>
-        output.putW32(strings.add(linkageName))
-      case InstanceFieldAotData(ordinal) =>
-        output.putW32(ordinal)
-    }
-  }
-}
-
 private object Utils {
+  def writeAotData(output: DataOutput, data: AotData, strings: Pool[String]): Unit = data match {
+    case DirectCallAotData(linkageName) =>
+      output.putW8(0)
+      output.putW32(strings.add(linkageName))
+    case VirtualCallAotData(vnum, extDefNum) =>
+      output.putW8(1)
+      output.putW16(vnum)
+      output.putW16(extDefNum)
+    case InterfaceCallAotData(inum) =>
+      output.putW8(2)
+      output.putW16(inum)
+    case _ => throw new IllegalArgumentException("Method reference requires call AOT data")
+  }
+
   /**
     * Writes a sequence of integers as a sequence of ULEB encoded values.
     * To define a size of sequence, uses total size of sequence in bytes (not element count).
