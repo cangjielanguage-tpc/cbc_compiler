@@ -63,11 +63,13 @@ class CHIRResolver(val pkg: CHIR.Package, private val env: Environment) {
     case _ if v.kind == CHIR.Func.Kind.MainEntry => "user.main"
   }
 
-  // CJC can emit generic-instantiated class for imported generic class and mark it as not imported
   private def isLocalClassSpecialization(d: CHIR.CustomTypeDef): Boolean = d match {
-    case c: CHIR.ClassDef if c.isClass && !isImported(c) && !c.attributes.contains(Attribute.NonRecompile) =>
-      val template = c.tpe.typeDef
-      template.attributes.contains(Attribute.Generic) && isImported(template) && template.packageName != pkg.name
+    // interfaces are not instantiated, structs and enums are marked INTERNAL, so only classes are handled here
+    case d: CHIR.ClassDef =>
+      val genericDef = d.tpe.typeDef // specialization and generic class have separate import flags
+      // when cjc generates generic instantiated classes, it sets GENERIC_INSTANTIATED tag, but does not set IMPORTED tag
+      d.isClass && !isImported(d) && !d.attributes.contains(Attribute.NonRecompile) &&
+        genericDef.attributes.contains(Attribute.Generic) && isImported(genericDef) && genericDef.packageName != pkg.name
     case _ => false
   }
 
