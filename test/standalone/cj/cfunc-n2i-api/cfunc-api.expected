@@ -1,0 +1,28 @@
+CBC: calling C
+C: entered foreign function
+C: calling wrapper
+CBC CFunc: a=-40, b=2
+CBC CFunc: returning -42
+C: wrapper returned -42
+CBC CFunc: big struct -103
+C: big struct returned -103
+CBC CFunc: small struct -26
+C: small struct returned -26
+CBC CFunc: stack args 385
+C: stack args returned 385
+CBC CFunc: small return 12, -24
+C: small return 12, -24
+CBC CFunc: big return 11, -22, -11, 33
+C: big return 11, -22, -11, 33
+CBC CFunc: Float32 6.000000
+C: Float32 returned 6.00
+CBC CFunc: mixed args -39.000000
+C: mixed args returned -39.00
+CBC CFunc: float args integer return 9
+C: float args integer return 9
+CBC CFunc: no args float return
+C: no args float return -3.25
+CBC CFunc: mixed stack args 561.500000
+C: mixed stack args returned 561.50
+CBC: C returned -42
+0

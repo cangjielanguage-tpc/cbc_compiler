@@ -2484,9 +2484,10 @@ object pcOModule {
     val MUT_MODIFIER = UByte(17)
     private val REDEF_MODIFIER = UByte(18)
     private val OVERRIDE_MODIFIER = UByte(19)
+    private val CFFI_WRAPPER_MODIFIER = UByte(20)
 
     private[pcOModule] val MODIFIERS: Set32 = Set32.of(xjRTS.mdf_public.toUByte, xjRTS.mdf_private.toUByte, xjRTS.mdf_protected.toUByte,
-      xjRTS.mdf_static.toUByte, xjRTS.mdf_final.toUByte, xjRTS.mdf_abstract.toUByte, FOREIGN_MODIFIER, MUT_MODIFIER, REDEF_MODIFIER, OVERRIDE_MODIFIER)
+      xjRTS.mdf_static.toUByte, xjRTS.mdf_final.toUByte, xjRTS.mdf_abstract.toUByte, FOREIGN_MODIFIER, MUT_MODIFIER, REDEF_MODIFIER, OVERRIDE_MODIFIER, CFFI_WRAPPER_MODIFIER)
   }
 
   /** Root of Java methods */
