@@ -242,7 +242,8 @@ object CangjieMain {
       val chirBuilder = new CHIRSymLevelBuilderImpl
       chirBuilder.srcFD = xfs.sys.createFileDescriptor(XString(IntrinsicsPackage.intrinsicsSourceName))
       IntrinsicsCHIRLoader().load(chirBuilder)
-      loadEngineHelperChir(p, chirBuilder)
+      // TODO: delete loadEngineHelperChir, when split compilation works for stdlib-AOT mode (need launcher/CI adoption too)
+      if (!env.enabled(CbcOnly)) loadEngineHelperChir(p, chirBuilder)
       for ((f, i) <- p.files.zipWithIndex) {
         printProgress(f, i, p.files.size)
         val src = xfs.sys.createFileDescriptor(f)
