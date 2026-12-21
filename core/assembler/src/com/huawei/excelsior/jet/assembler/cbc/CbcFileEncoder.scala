@@ -204,9 +204,10 @@ class CbcFileEncoder(file: CbcFile) { self =>
       case ref: Fixups.Reference <- code.segment.getFixups
     } {
       ref.target.ref match {
-        case s: Signature if !s.isInstanceOf[BuiltinSignature] => sigs.count(s)
-        case m: MethodReference                               => calls.count(m)
-        case f: FieldReference                                => accesses.count(f)
+        case _: BuiltinSignature => // skip
+        case s: Signature        => sigs.count(s)
+        case m: MethodReference  => calls.count(m)
+        case f: FieldReference   => accesses.count(f)
         case _ =>
       }
     }
