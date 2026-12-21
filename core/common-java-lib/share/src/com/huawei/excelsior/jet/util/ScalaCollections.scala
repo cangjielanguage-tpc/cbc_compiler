@@ -123,6 +123,12 @@ object ScalaCollections { //TODO: replace by implicit wrapper class
   def toMultiMap[A, B](xs: IterableOnce[(A, B)]): mutable.SeqMap[A, Seq[B]] =
     groupMap(xs)(_._1)(_._2)
 
+  /** Returns distinct elements with their frequencies, highest first, breaking ties by first occurrence. */
+  def sortByFrequency[T](xs: IterableOnce[T]): Iterator[(T, Int)] = {
+    val frequencies = groupMapReduce(xs)(x => x)(_ => 1)(_ + _)
+    frequencies.toArray.sortBy { case (_, freq) => -freq }.iterator
+  }
+
   /** Stable alternative to [[scala.collection.IterableOps.groupMapReduce()]]. */
   def groupMapReduce[T, K, B](xs: IterableOnce[T])(key: T => K)(f: T => B)(reduce: (B, B) => B): mutable.SeqMap[K, B] = {
     val m = mutable.LinkedHashMap.empty[K, B]

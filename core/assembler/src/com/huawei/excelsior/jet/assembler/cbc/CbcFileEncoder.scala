@@ -17,6 +17,7 @@ import com.huawei.excelsior.jet.assembler.cbc.Utils.writeSequence
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector
 import com.huawei.excelsior.jet.assembler.fixups.RelocationKind
 import com.huawei.excelsior.jet.assembler.cbc.isa12.forked.Fixups
+import com.huawei.excelsior.jet.util.ScalaCollections.sortByFrequency
 import xscala.io.{ByteBuffer, DataOutput, LEB128Encoder, TextOutput}
 import xscala.util.MathUtils
 
@@ -180,22 +181,17 @@ class CbcFileEncoder(file: CbcFile) { self =>
     b.toString()
   }
 
-  private def prioritizeFrequentReferences(): Unit = {
-    class Frequencies[A] {
-      private val counts = mutable.LinkedHashMap.empty[A, Int]
-
-      def count(ref: A): Unit = counts(ref) = counts.getOrElse(ref, 0) + 1
-
-      def preloadFrequentRefs(table: Table[A], offset: Int = 0): Unit = {
-        for ((ref, _) <- counts.iterator.filter(_._2 > 1).toVector.sortBy(p => -p._2).iterator.takeWhile(_ => table.size + offset < 128)) {
-          table.add(ref)
-        }
-      }
+  private def preloadFrequentRefs[A](xs: IterableOnce[A], table: Table[A], offset: Int = 0): Unit = {
+    // ULEB128 encodes indices 0 through 127 in one byte. Builtin signatures occupy the first indices.
+    for ((ref, _) <- sortByFrequency(xs).filter(_._2 > 1).takeWhile(_ => table.size + offset < 128)) {
+      table.add(ref)
     }
+  }
 
-    val sigs = new Frequencies[Signature]
-    val calls = new Frequencies[MethodReference]
-    val accesses = new Frequencies[FieldReference]
+  private def prioritizeFrequentReferences(): Unit = {
+    val sigs = mutable.ArrayBuffer.empty[Signature]
+    val calls = mutable.ArrayBuffer.empty[MethodReference]
+    val accesses = mutable.ArrayBuffer.empty[FieldReference]
     val ordinary = file.types.iterator.flatMap(_.methods)
     val extended = file.extensions.iterator.flatMap(_.methods).filter(_.flags.contains(MethodFlag.VIRTUAL))
     for {
@@ -205,16 +201,16 @@ class CbcFileEncoder(file: CbcFile) { self =>
     } {
       ref.target.ref match {
         case _: BuiltinSignature => // skip
-        case s: Signature        => sigs.count(s)
-        case m: MethodReference  => calls.count(m)
-        case f: FieldReference   => accesses.count(f)
+        case s: Signature        => sigs += s
+        case m: MethodReference  => calls += m
+        case f: FieldReference   => accesses += f
         case _ =>
       }
     }
 
-    sigs.preloadFrequentRefs(signatures, BuiltinSignature.count)
-    calls.preloadFrequentRefs(methodRefs)
-    accesses.preloadFrequentRefs(fieldRefs)
+    preloadFrequentRefs(sigs, signatures, BuiltinSignature.count)
+    preloadFrequentRefs(calls, methodRefs)
+    preloadFrequentRefs(accesses, fieldRefs)
   }
 
   def addType(tpe: Type): Unit = typeIndex.add(tpe)
