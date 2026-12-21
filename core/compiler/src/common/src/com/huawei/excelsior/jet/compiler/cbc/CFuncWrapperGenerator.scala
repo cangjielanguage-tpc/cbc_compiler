@@ -122,7 +122,7 @@ private[cbc] object CFuncWrapperGenerator {
       val declaration = s"$resultType cbc_cfunc_wrapper_$index($parameters)"
       val symbol = (if (platform.isDarwin) "_" else "") + method.getName
 
-      out.println(s"__attribute__((visibility(\"default\"))) $declaration __asm__(${quoted(symbol)});")
+      emitExport(declaration, symbol)
       out.println(declaration)
       out.println("{")
 
@@ -141,6 +141,21 @@ private[cbc] object CFuncWrapperGenerator {
         out.println("    return result;")
       }
       out.println("}\n")
+    }
+
+    private def emitExport(declaration: String, symbol: String): Unit = {
+      val exportedDeclaration = s"__attribute__((visibility(\"default\"))) $declaration"
+
+      if (!platform.isDarwin && symbol.contains(':')) {
+        // GCC passes the label through to the assembler; Clang quotes it itself.
+        out.println(s"""#if defined(__ELF__) && defined(__GNUC__) && !defined(__clang__)
+                       |$exportedDeclaration __asm__(${quoted(quoted(symbol))});
+                       |#else
+                       |$exportedDeclaration __asm__(${quoted(symbol)});
+                       |#endif""".stripMargin)
+      } else {
+        out.println(s"$exportedDeclaration __asm__(${quoted(symbol)});")
+      }
     }
 
     private def emitHandleLookup(method: Method): Unit = {
