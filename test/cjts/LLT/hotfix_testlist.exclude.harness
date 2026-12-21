@@ -302,15 +302,6 @@ compiler/Driver/options/obfuscation/test_layout/test4.info
 compiler/IncrementalCompilation
 compiler/CodegenCJNative/incremental/cfunc2/main.info
 
-# @C functions in cbc code
-compiler/FFI/CFFI/cfunc/call_in_cj/call_in_cj_7.cj
-compiler/Sema/varray/varray_cffi/varray_inout05.cj
-compiler/CodegenCJNative/incremental/cfunc1/main.cj
-compiler/FFI/CFFI/cfunc/call_in_cj/call_in_cj_1.cj
-compiler/FFI/CFFI/cfunc/call_in_cj/call_in_cj_2.cj
-compiler/FFI/CFFI/cfunc/call_in_cj/call_in_cj_6.cj
-compiler/FFI/CFFI/cfunc/empty_type/empty_type.cj
-
 # tries to link .a cangjie static library during test compilation
 API/std/unittest/mock/framework/expectation_failed_test.cj
 API/std/unittest/mock/framework/verification_failed_report_test.cj
