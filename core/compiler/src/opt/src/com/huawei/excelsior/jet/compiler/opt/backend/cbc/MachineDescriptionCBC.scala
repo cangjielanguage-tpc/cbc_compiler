@@ -112,6 +112,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       case (Cmp.SecondArg(cmp), _: AnyNull | IntegralConst(_)) => true
 
       case (CheckedOp.SecondtValueArg(cop), IntegralConst(_)) => cop.kind != CheckedOp.Kind.DIV
+      case (CheckedShift.CountEdge(_), IntegralConst(_)) => true
 
       case (Add.SecondArg(_),  FloatingPointConst(_)) => Isa12Mode && !isStandalone
       case (Sub.SecondArg(_),  FloatingPointConst(_)) => Isa12Mode && !isStandalone

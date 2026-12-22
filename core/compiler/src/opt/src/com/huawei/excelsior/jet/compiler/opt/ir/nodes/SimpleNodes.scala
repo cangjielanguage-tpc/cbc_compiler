@@ -377,7 +377,7 @@ trait SimpleNodes { self: Universe with Nodes =>
   class CheckedShift private(proto: CheckedShift.Proto)
     extends NodeWithFixedArgs(proto) with SpinalNode with CanThrow with ProducesValue {
     def value = arg(2)
-    def count = arg(3)
+    def count = arg(CheckedShift.CountEdge.index)
     def asmType = proto.asmType
     def op = proto.op
   }
@@ -400,6 +400,8 @@ trait SimpleNodes { self: Universe with Nodes =>
       require(count.tpe == LongType)
       proto(value.tpe, asmType, op)(value, count)
     }
+
+    object CountEdge extends EdgeMatcher[CheckedShift](3)
   }
 
   class SaturatingOp(proto: SaturatingOp.Proto) extends BinaryOp(proto) with ControlledNode {
