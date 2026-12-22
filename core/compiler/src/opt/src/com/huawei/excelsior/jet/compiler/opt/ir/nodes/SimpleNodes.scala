@@ -374,6 +374,10 @@ trait SimpleNodes { self: Universe with Nodes =>
     object SecondtValueArg extends EdgeMatcher[CheckedOp](3)
   }
 
+  /** `count` is a full signed i64 sign-extended value (LongType, not valueType)
+   * because CHIR/CBC need it for proper handling of overflow/negative size
+   * cases and meningful messages for thrown implicit exceptions.
+   */
   class CheckedShift private(proto: CheckedShift.Proto)
     extends NodeWithFixedArgs(proto) with SpinalNode with CanThrow with ProducesValue {
     def value = arg(2)

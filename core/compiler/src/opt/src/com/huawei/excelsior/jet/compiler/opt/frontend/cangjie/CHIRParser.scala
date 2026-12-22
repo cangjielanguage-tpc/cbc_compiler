@@ -827,9 +827,6 @@ trait CHIRParser
             val size = resSig.bits
             val signed = resSig.signed
 
-            // every CHIR shift policy maps to the same checked shift
-            // `count` is a full signed i64 sign-extended value, so
-            // overflow/negative exception cases are determined by cbc-engine
             def checkedShift(op: ArithOp): Node = {
               val count = BitFieldExtract(LongType, 0, rsig.asInstanceOf[Integral].bits, signExtension = true, rraw)
               CheckedShift(sig.toAsm, op)(l, count)
