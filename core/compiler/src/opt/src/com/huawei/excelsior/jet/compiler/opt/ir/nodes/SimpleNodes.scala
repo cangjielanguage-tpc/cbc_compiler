@@ -374,10 +374,6 @@ trait SimpleNodes { self: Universe with Nodes =>
     object SecondtValueArg extends EdgeMatcher[CheckedOp](3)
   }
 
-  /** `count` is a full signed i64 sign-extended value (LongType, not valueType)
-   * because CHIR/CBC need it for proper handling of overflow/negative size
-   * cases and meningful messages for thrown implicit exceptions.
-   */
   class CheckedShift private(proto: CheckedShift.Proto)
     extends NodeWithFixedArgs(proto) with SpinalNode with CanThrow with ProducesValue {
     def value = arg(2)
@@ -389,6 +385,9 @@ trait SimpleNodes { self: Universe with Nodes =>
   object CheckedShift {
     case class Proto private[CheckedShift](valueType: Type, asmType: AsmType, op: ArithOp)
       extends FixedArgs[CheckedShift](ControlType, MemoryType, valueType, LongType)(valueType) with ControlValueTagged[CheckedShift] {
+      // `count` is a full signed i64 sign-extended value (LongType, not valueType)
+      // because CHIR/CBC need it for proper handling of overflow/negative size
+      // cases and meningful messages for thrown implicit exceptions.
       require(valueType.isIntegralType)
       require(asmType.width.nbits <= typeSizeInBits(valueType))
       require(op == ArithOp.LSL || op == ArithOp.LSR || op == ArithOp.ASR)
