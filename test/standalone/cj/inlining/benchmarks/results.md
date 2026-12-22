@@ -44,18 +44,6 @@ func visit_inlined(tree: Tree): Int64 {
 }
 ```
 
-### Time
-
-No inline: 8419 ms
-
-Inline: 6799.6 ms
-
-### Cbc code size
-
-No inline: 54006 bytes
-
-Inline: 54158 bytes
-
 
 ## Arrays
 
@@ -88,24 +76,6 @@ func main() {
 }
 ```
 
-### Time
-
-No inline: 4963.0 ms
-
-Inline (`my_abs`): 4772.7 ms
-
-Inline (`my_abs` + `compute`): 4045.8 ms
-
-Inline with profiler (`my_abs` is allowed) 4726.2 ms
-
-### Cbc code size
-
-No inline: 57822 bytes
-
-Inline (`my_abs`): 57746 bytes
-
-Inline (`my_abs` + `compute`): 57530 bytes
-
 ## Large method: complex fast path
 
 `complexFastPath` содержит две ветви. В горячей ветви на каждой итерации выполняется цепочка зависимых арифметических операций с несколькими временными значениями. Холодная ветвь значительно увеличивает функцию и создаёт давление на регистры, но вызов всегда получает `flag = true`. После инлайнинга значение `flag` становится локально известным, что позволяет удалить всю холодную ветвь.
@@ -134,22 +104,6 @@ for (iteration in 0..iterations) {
 }
 ```
 
-### Time
-
-No inline: 8559 ms
-
-Inline with cold path: 8283.6 ms
-
-Inline: 8274.5 ms
-
-### Cbc Cbc code size
-
-No inline: 56774 bytes
-
-Inline with cold path: 56734 bytes
-
-Inline: 56062 bytes
-
 ## Large method: simple fast path
 
 Структура функции такая же как в `complexFastPath`: `flag` всегда равен `true`, а холодная ветвь содержит несколько одновременно живых аккумуляторов. Отличие в горячем пути: он короткий, линейный и использует только один аккумулятор.
@@ -176,22 +130,6 @@ func main() {
     simpleFastPath(imm, data, dataSize, true)
 }
 ```
-
-### Time
-
-No inline: 4960.6 ms
-
-Inline without specialization: 4554.1 ms
-
-Inline with specialization: 4507.9 ms
-
-### Cbc code size
-
-No inline: 56454 bytes
-
-Inline without specialization: 56398 bytes
-
-Inline with specialization: 55882 bytes
 
 ## Вывод
 
@@ -233,8 +171,8 @@ Inline with specialization: 55882 bytes
 | Вариант | Время, мс | Размер CBC, байт | Выигрыш |
 | --- | ---: | ---: | ---: |
 | `regular` | 9446,7 | 109595 | 0,00% |
-| `manual inlinedWithColdPath` | 9662,1 | 109579 | -2,28% |
-| `manual inlined` | 9684,9 | 108811 | -2,52% |
+| `manual inlined without specialization` | 9662,1 | 109579 | -2,28% |
+| `manual inlined with specialization` | 9684,9 | 108811 | -2,52% |
 | `with-inliner-with-promotion` | 9419,0 | 109595 | 0,29% |
 | `with-inliner-no-promotion` | 9444,6 | 109595 | 0,19% |
 
@@ -247,8 +185,8 @@ Inline with specialization: 55882 bytes
 | Вариант | Время, мс | Размер CBC, байт | Выигрыш |
 | --- | ---: | ---: | ---: |
 | `regular` | 4793,1 | 109123 | 0,00% |
-| `manual inlinedWithColdPath` | 4871,1 | 109079 | -1,63% |
-| `manual inlined` | 4794,7 | 108627 | -0,03% |
+| `manual inlined without specialization` | 4871,1 | 109079 | -1,63% |
+| `manual inlined with specialization` | 4794,7 | 108627 | -0,03% |
 | `with-inliner-with-promotion` | 4779,4 | 109123 | 0,29% |
 | `with-inliner-no-promotion` | 4791,6 | 109123 | -0,04% |
 
