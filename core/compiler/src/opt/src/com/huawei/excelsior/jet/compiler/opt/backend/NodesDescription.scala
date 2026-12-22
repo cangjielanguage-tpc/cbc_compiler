@@ -9,8 +9,9 @@
 package com.huawei.excelsior.jet.compiler.opt.backend
 
 import com.huawei.excelsior.common.CodeHelpers.*
+import com.huawei.excelsior.common.Arch.CBC
 import com.huawei.excelsior.jet.assembler.Location.AnyReg
-import com.huawei.excelsior.jet.compiler.Env.tailRegister
+import com.huawei.excelsior.jet.compiler.Env.{tailRegister, targetArch}
 import com.huawei.excelsior.jet.compiler.abi.ABI.{AltLocation, TailSlot}
 import com.huawei.excelsior.jet.compiler.opt.ir.Resources.*
 import com.huawei.excelsior.jet.compiler.opt.ir.Universe
@@ -172,7 +173,8 @@ trait NodesDescription { self: Universe with BackEnd =>
     def argumentRegisters(e: Edge): ResourceSet = (e.targetArgIndex, e.target) match {
       case (0 | 1, _) => invalidSet
       case (2, DAICall(_) | AnyInvoke()) => invalidSet
-      case (2, DirectCall(_)) => immSet
+      case (2, call @ DirectCall(method))
+          if !(targetArch == CBC && call.methodType.isCFunc && method.isCangjieCFFIWrapper) => immSet
       case (2, call: Call) =>
         val baseSet = indirectCallTargetSet(call)
         if (call.abi.hasRealTail) {

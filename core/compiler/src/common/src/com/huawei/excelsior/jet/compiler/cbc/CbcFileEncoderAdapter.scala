@@ -103,12 +103,8 @@ object CbcFileEncoderAdapter {
     }
 
     val foreignLibs = Option(env.valueOfOrNull(StrOption.ForeignLibs)).toSeq.flatMap(_.split(":"))
-    // stdFFI supplies native helpers, including floating-point exponentiation.
-    builder.addForeignLibs((foreignLibs :+ "stdFFI").distinct.mkString(":"))
-
-    val result = builder.build()
     val wrappers = methodsCode.keysIterator.filter(_.isCangjieCFFIWrapper).toSeq
-    CFuncWrapperGenerator.generate(
+    val wrapperLib = CFuncWrapperGenerator.generate(
       wrappers,
       output,
       targetPlatform.asInstanceOf[PlatformCBC],
@@ -116,6 +112,11 @@ object CbcFileEncoderAdapter {
       env.enabled(BoolOption.KeepCFuncWrapperSource)
     )
 
+    // Load wrappers through foreignlibs until the launcher owns wrapper loading.
+    // stdFFI supplies native helpers, including floating-point exponentiation.
+    builder.addForeignLibs((foreignLibs ++ wrapperLib :+ "stdFFI").distinct.mkString(":"))
+
+    val result = builder.build()
     Using.resource(DataOutput.from(output)) { out =>
       val encoder = CbcFileEncoder(result)
       encoder.generate(out)

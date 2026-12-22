@@ -1228,10 +1228,19 @@ trait CHIRParser
           val (calleeVal, argVals) = (e.callee, e.args)
           val retType = resolver.typeSig(e.resultTpe)
           val paramTypes = argVals.map { case ValueSig(sig) => sig }
-          val mt = MethodType(MethodSignature(retType, paramTypes), CallConv.CCALL, CallKind.CJ_CFUNC, MethodType.SpecialParamSet(), false)
+          val sig = MethodSignature(retType, paramTypes)
+          val (abiSig, specialParams) = ABI.makeABISignature(sig, ABI.Description(isCFunc = true))
+          val mt = MethodType(abiSig, CallConv.CCALL, CallKind.CJ_CFUNC, specialParams, false)
           val args = argVals.map(state.apply)
-          val call = Call(new MethodReference(mt, MAK.STATIC))(state(calleeVal) +: args: _*)
-          state(e) = call
+          val target = new MethodReference(mt, MAK.STATIC)
+
+          if (mt.hasRetByValParameter) {
+            val result: Node = if (retType.isZST) Void() else StackAlloc.Local(retType)
+            Call(target)(state(calleeVal) +: result +: args: _*)
+            state(e) = result
+          } else {
+            state(e) = Call(target)(state(calleeVal) +: args: _*)
+          }
       }
 
       case e: CHIR.Invoke =>
@@ -1634,6 +1643,9 @@ trait CHIRParser
 
           case (UInt32 | _: Tuple, to: ZeroSizedEnum) =>
             self.Void()
+
+          case (_: CPointer, _: CPointer) =>
+            value
 
           case (_: CPointer, _: VArray) =>
             ReinterpretCast(fromTpe, toTpe)(value)

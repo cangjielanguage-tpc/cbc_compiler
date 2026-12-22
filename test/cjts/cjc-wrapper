@@ -3,8 +3,8 @@
 
 Recognised on the cjc command line:
   -o, --output <out>    output name (--output=<out> too)
-  <NAME>.o / <NAME>.a  C object/archive: build lib<NAME>.so from it
-  -l <NAME> / -l<NAME>  link against lib<NAME>.so
+  <NAME>.o / <NAME>.a  C object/archive: build lib<NAME>.so or .dylib from it
+  -l <NAME> / -l<NAME>  link against a shared library
   -L <PATH> / -L<PATH>  library search path
   --cbc-only            cbc-only running mode
 """
@@ -58,6 +58,7 @@ def parse_args(args):
     out_dir = ""
     temps = "temps"
     native_names = []
+    native_objects = []
     lib_paths = []
     cbc_only = False
     i = 0
@@ -103,19 +104,28 @@ def parse_args(args):
             i += 1
         elif (arg.endswith(".o") or arg.endswith(".a")) and not is_cjc_lib(arg):
             # Static object/archive: instead build a shared lib and register it.
-            # --whole-archive matters for archives: members are referenced only
-            # via dlsym at runtime, so the linker would otherwise drop them all.
+            # Keep all archive members when linking: dlsym may be their only caller.
             name = arg[:-2]
-            if MACOS:
-                inputs = [f"-Wl,-force_load,{arg}"] if arg.endswith(".a") else [arg]
-                run(["cc", "-dynamiclib", *inputs, "-o", f"lib{name}{DYLIB_EXT}"])
-            else:
-                run(["cc", "-shared", "-Wl,-Bsymbolic", "-Wl,--whole-archive", arg,
-                     "-Wl,--no-whole-archive", "-o", f"lib{name}{DYLIB_EXT}"])
+            native_objects.append((arg, name))
             native_names.append(name)
             i += 1
         else:
             i += 1
+
+    if MACOS:
+        cxx_libs = ["-lc++"] if "stdc++" in native_names or "c++" in native_names else []
+    else:
+        cxx_libs = ["-lstdc++"] if "stdc++" in native_names else []
+
+    for arg, name in native_objects:
+        if MACOS:
+            inputs = ["-Xlinker", "-force_load", "-Xlinker", arg] if arg.endswith(".a") else [arg]
+            flags = ["-dynamiclib"]
+        else:
+            inputs = ["-Wl,--whole-archive", arg, "-Wl,--no-whole-archive"]
+            flags = ["-shared", "-Wl,-Bsymbolic"]
+        run(["cc", *flags, *inputs, *cxx_libs, "-o", f"lib{name}{DYLIB_EXT}"])
+
     if out_dir and not out.startswith("/"):
         out = out_dir + "/" + out
     return out, native_names, lib_paths, temps, cbc_only
@@ -155,7 +165,7 @@ def genlibrary(out, names, lib_dirs, temps, cbc_only):
     if cbc_only:
         cmd += ["+IgnoreSourceFileNameForCbc", "+CbcOnly"]
     if foreign:
-        cmd.append("-foreignlibs=" + ",".join(foreign))
+        cmd.append("-foreignlibs=" + ":".join(foreign))
     run(cmd)
 
 
