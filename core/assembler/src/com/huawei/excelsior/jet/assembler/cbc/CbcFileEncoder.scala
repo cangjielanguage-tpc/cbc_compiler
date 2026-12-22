@@ -366,11 +366,19 @@ private enum FieldTag(val tag: Byte) {
   case PrebuiltOffset extends FieldTag(0x06)
 }
 
-private enum FieldRefTag(val tag: Byte) {
+private enum FieldRefTag(val tag: Int) {
   case Single extends FieldRefTag(0x00)
   case ConstIndex extends FieldRefTag(0x01)
   case Multi extends FieldRefTag(0x02)
   case None extends FieldRefTag(0x03)
+  case SingleAotStatic extends FieldRefTag(0x40)
+  case SingleAotInstance extends FieldRefTag(0x80)
+}
+
+private enum MethodAotDataTag(val tag: Byte) {
+  case Direct extends MethodAotDataTag(0x0)
+  case Virtual extends MethodAotDataTag(0x1)
+  case Interface extends MethodAotDataTag(0x2)
 }
 
 /**
@@ -649,13 +657,13 @@ private class SignaturePool extends Pool[Signature] { self: RawPool with PoolPro
 private class FieldReferencePool extends Pool[FieldReference] { self: RawPool with PoolProvider =>
   override def add(data: FieldReference): Offset = put { output => data match {
     case single: SingleFieldReference =>
-      val aotKind = single.aotData match {
-        case Some(_: StaticFieldAotData)   => 0x40
-        case Some(_: InstanceFieldAotData) => 0x80
-        case None => 0
+      val tag = single.aotData match {
+        case Some(_: StaticFieldAotData)   => FieldRefTag.SingleAotStatic
+        case Some(_: InstanceFieldAotData) => FieldRefTag.SingleAotInstance
+        case None => FieldRefTag.Single
         case _    => throw new IllegalArgumentException("Field reference requires field AOT data")
       }
-      output.putByte(FieldRefTag.Single.tag | aotKind)
+      output.putByte(tag.tag)
       output.putW32(strings.add(single.name))
       output.putULEB(signatures.add(single.refType))
       output.putULEB(signatures.add(single.fieldType))
@@ -947,14 +955,14 @@ private class ExtensionPool extends Pool[Extension] { self: RawPool with PoolPro
 private object Utils {
   def writeAotData(output: DataOutput, data: AotData, strings: Pool[String]): Unit = data match {
     case DirectCallAotData(linkageName) =>
-      output.putW8(0)
+      output.putW8(MethodAotDataTag.Direct.tag)
       output.putW32(strings.add(linkageName))
     case VirtualCallAotData(vnum, extDefNum) =>
-      output.putW8(1)
+      output.putW8(MethodAotDataTag.Virtual.tag)
       output.putW16(vnum)
       output.putW16(extDefNum)
     case InterfaceCallAotData(inum) =>
-      output.putW8(2)
+      output.putW8(MethodAotDataTag.Interface.tag)
       output.putW16(inum)
     case _ => throw new IllegalArgumentException("Method reference requires call AOT data")
   }
