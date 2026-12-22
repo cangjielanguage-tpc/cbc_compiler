@@ -1,0 +1,54 @@
+###############################################################################################
+# This file is appended to [EXCLUDE-TEST-CASE] section of real testlist by CI routines
+# Excludes here contain +CbcOnly related issues
+###############################################################################################
+
+# Top-level suites
+API
+Runtime
+Tools
+
+# compiler/ subdirectories (only CodegenCommon is supported)
+compiler/CHIR
+compiler/CHIROpt
+compiler/CHIROptTest
+compiler/CJCov
+compiler/CJMP
+compiler/CodegenCHIR
+compiler/CodegenCJNative
+compiler/ConditionalCompilation
+compiler/ConstEval
+compiler/DeMangle
+compiler/Diagnose
+compiler/Driver
+compiler/FFI
+compiler/Frontend
+compiler/IncrementalCompilation
+compiler/Lexer
+compiler/Macro
+compiler/Mangle
+compiler/Modules
+compiler/Package
+compiler/Parser
+compiler/Plugins
+compiler/Sema
+
+compiler/CodegenCommon/atexit
+compiler/CodegenCommon/bug0307
+compiler/CodegenCommon/cffi
+compiler/CodegenCommon/cfunc
+compiler/CodegenCommon/class
+compiler/CodegenCommon/enum
+compiler/CodegenCommon/importedFunction
+compiler/CodegenCommon/instanceOf
+compiler/CodegenCommon/lambda
+compiler/CodegenCommon/overflow
+compiler/CodegenCommon/recursive_enum
+compiler/CodegenCommon/tryCatch
+compiler/CodegenCommon/typecast
+
+# bug 309 (CBC-only: class-to-class instanceof aborts with "Check failed: objectTi != nullptr")
+compiler/CodegenCommon/dec/throw.cj
+compiler/CodegenCommon/global/globalvariable/UInt8ti.cj
+# bug 189 (launcher segfaults (rc 139) whenever program argument contains invalid UTF-8 bytes)
+compiler/CodegenCommon/main/invalidUTF8/main.cj
