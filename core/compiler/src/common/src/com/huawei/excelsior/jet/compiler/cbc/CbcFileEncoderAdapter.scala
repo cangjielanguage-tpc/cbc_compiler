@@ -95,7 +95,7 @@ object CbcFileEncoderAdapter {
 
     val foreignLibs = Option(env.valueOfOrNull(StrOption.ForeignLibs)).toSeq.flatMap(_.split(":"))
     val wrappers = methodsCode.keysIterator.filter(_.isCangjieCFFIWrapper).toSeq
-    CFuncWrapperGenerator.generate(
+    val wrapperLib = CFuncWrapperGenerator.generate(
       wrappers,
       output,
       targetPlatform.asInstanceOf[PlatformCBC],
