@@ -1,0 +1,7 @@
+warmup: captured closure passed = 50000
+warmup: fixed closure passed = 50000
+warmup: literal array passed = 50000
+main: captured closure passed = 750000
+main: fixed closure passed = 750000
+main: literal array passed = 750000
+0

@@ -1,0 +1,5 @@
+warmup: untyped roots passed = 50000
+warmup: typed roots passed = 50000
+main: untyped roots passed = 100000
+main: typed roots passed = 100000
+0

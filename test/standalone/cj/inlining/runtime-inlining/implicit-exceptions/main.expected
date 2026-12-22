@@ -1,0 +1,5 @@
+warmup: local catch failures = 0
+warmup: caller catch failures = 0
+main: local catch failures = 0
+main: caller catch failures = 0
+0
