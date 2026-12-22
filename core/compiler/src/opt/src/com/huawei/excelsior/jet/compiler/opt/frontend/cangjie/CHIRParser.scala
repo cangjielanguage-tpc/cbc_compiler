@@ -2313,12 +2313,14 @@ trait CHIRParser
           case IK.OverflowCheckedAdd | IK.OverflowCheckedSub | IK.OverflowCheckedMul |
                IK.OverflowCheckedDiv | IK.OverflowCheckedMod | IK.OverflowCheckedPow |
                IK.OverflowCheckedInc | IK.OverflowCheckedDec | IK.OverflowCheckedNeg =>
-            state(e) = lowerCheckedOverflowIntrinsic(e.kind, e, e.args.map(state.apply))
+            val resTpe = resolver.typeSig(e.resultTpe).asInstanceOf[SignatureType.OptionLikeEnum]
+            state(e) = parseCheckedOverflowIntrinsic(e.kind, resTpe, e.args.map(state.apply))
 
           case IK.OverflowThrowingInc   | IK.OverflowThrowingDec   | IK.OverflowThrowingNeg   |
                IK.OverflowSaturatingInc | IK.OverflowSaturatingDec | IK.OverflowSaturatingNeg |
                IK.OverflowWrappingInc   | IK.OverflowWrappingDec   | IK.OverflowWrappingNeg   =>
-            state(e) = lowerUnaryOverflowIntrinsic(method, e, e.kind, e.args.map(state.apply))
+            val resTpe = resolver.typeSig(e.resultTpe).asInstanceOf[SignatureType.Integral]
+            state(e) = parseUnaryOverflowIntrinsic(e.kind, resTpe, e.args.map(state.apply))
 
           case IK.OverflowThrowingAdd   | IK.OverflowThrowingSub   | IK.OverflowThrowingMul   |
                IK.OverflowThrowingDiv   | IK.OverflowThrowingMod   | IK.OverflowThrowingPow   |
@@ -2326,7 +2328,8 @@ trait CHIRParser
                IK.OverflowSaturatingDiv | IK.OverflowSaturatingMod | IK.OverflowSaturatingPow |
                IK.OverflowWrappingAdd   | IK.OverflowWrappingSub   | IK.OverflowWrappingMul   |
                IK.OverflowWrappingDiv   | IK.OverflowWrappingMod   | IK.OverflowWrappingPow   =>
-            state(e) = lowerBinaryOverflowIntrinsic(method, e, e.kind, e.args.map(state.apply))
+            val resTpe = resolver.typeSig(e.resultTpe).asInstanceOf[SignatureType.Integral]
+            state(e) = parseBinaryOverflowIntrinsic(e.kind, resTpe, e.args.map(state.apply))
 
           case IK.VectorCompare32 =>
             val Seq(array1, offset1, array2, offset2) = e.args.map(state.apply)
@@ -3274,7 +3277,7 @@ trait CHIRParser
       callMethod(target, Some(refType), None, retType, paramTypes, args, None)
     }
 
-    private def lowerCheckedOverflowIntrinsic(kind: CHIR.Intrinsic.Kind, e: CHIR.Intrinsic, args: Seq[Node]): Node = {
+    private def parseCheckedOverflowIntrinsic(kind: CHIR.Intrinsic.Kind, resTpe: SignatureType.OptionLikeEnum, args: Seq[Node]): Node = {
       import CHIR.Intrinsic.Kind as IK
       val helperName = kind match {
         case IK.OverflowCheckedAdd => "checkedAdd"
@@ -3288,19 +3291,18 @@ trait CHIRParser
         case IK.OverflowCheckedNeg => "checkedNeg"
         case _ => shouldNotReachHere(kind)
       }
-      val opt = resolver.typeSig(e.resultTpe)
-      val intSig = opt.asInstanceOf[SignatureType.OptionLikeEnum].someType
+      val intSig = resTpe.someType
       val (typeArgs, paramTypes) = kind match {
         case IK.OverflowCheckedPow => (Seq.empty, Seq(SignatureType.Int64, SignatureType.UInt64))
         case IK.OverflowCheckedInc | IK.OverflowCheckedDec | IK.OverflowCheckedNeg => (Seq(intSig), Seq(intSig))
         case _ => (Seq(intSig), Seq(intSig, intSig))
       }
-      callHelperMethod(helperName, typeArgs, opt, paramTypes, args)
+      callHelperMethod(helperName, typeArgs, resTpe, paramTypes, args)
     }
 
-    private def lowerUnaryOverflowIntrinsic(method: Method, e: CHIR.Intrinsic, kind: CHIR.Intrinsic.Kind, args: Seq[Node]): Node = {
+    private def parseUnaryOverflowIntrinsic(kind: CHIR.Intrinsic.Kind, resTpe: SignatureType.Integral, args: Seq[Node]): Node = {
       import CHIR.Intrinsic.Kind as IK
-      val intSig = resolver.typeSig(e.resultTpe).asInstanceOf[SignatureType.Integral]
+      val intSig = resTpe
       val tpe = ValueType.fromSig(intSig)
       val signed = intSig.signed
       val width = intSig.toAsm.width
@@ -3322,9 +3324,9 @@ trait CHIRParser
       }
     }
 
-    private def lowerBinaryOverflowIntrinsic(method: Method, e: CHIR.Intrinsic, kind: CHIR.Intrinsic.Kind, args: Seq[Node]): Node = {
+    private def parseBinaryOverflowIntrinsic(kind: CHIR.Intrinsic.Kind, resTpe: SignatureType.Integral, args: Seq[Node]): Node = {
       import CHIR.Intrinsic.Kind as IK
-      val intSig = resolver.typeSig(e.resultTpe).asInstanceOf[SignatureType.Integral]
+      val intSig = resTpe
       val tpe = ValueType.fromSig(intSig)
       val signed = intSig.signed
       val nbits = intSig.bits
