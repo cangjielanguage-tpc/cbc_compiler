@@ -16,7 +16,7 @@ while [[ $# -gt 0 && "$1" == ?*=* ]]; do
 done
 
 launcher_opts=()
-if [[ "${1:-}" == "-cbc-only" ]]; then
+if [[ "${1:-}" == "--cbc-only" ]]; then
     shift
     launcher_opts+=(--cbc-only --cbc-path \
         "$SCRIPT_DIR/../tools/lib:$SCRIPT_DIR/../tools/lib/std-packages")

@@ -6,7 +6,7 @@ Recognised on the cjc command line:
   <NAME>.o / <NAME>.a  C object/archive: build lib<NAME>.so from it
   -l <NAME> / -l<NAME>  link against lib<NAME>.so
   -L <PATH> / -L<PATH>  library search path
-  -cbc-only             cbc-only running mode
+  --cbc-only            cbc-only running mode
 """
 
 import glob
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 CJC_LIBS = ".cjclibs"
-CBC_ONLY_FLAG = "-cbc-only"
+CBC_ONLY_FLAG = "--cbc-only"
 MACOS = sys.platform == "darwin"
 DYLIB_EXT = ".dylib" if MACOS else ".so"
 DYLIB_PATH_VAR = "DYLD_LIBRARY_PATH" if MACOS else "LD_LIBRARY_PATH"
