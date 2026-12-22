@@ -9,7 +9,7 @@ package com.huawei.excelsior.jet.compiler.o2lib.projectsystem.cangjie
 
 import com.huawei.excelsior.common.Arch.CBC
 import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
-import com.huawei.excelsior.common.{JetDirs, Language}
+import com.huawei.excelsior.common.{Environment, JetDirs, Language}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat
 import com.huawei.excelsior.jet.common.XString
 import com.huawei.excelsior.jet.compiler.Env.*
@@ -42,6 +42,9 @@ import xscala.io.{DataInput, DataOutput, Path}
 import xscala.util.UInt
 import java.nio.file.{Files, Paths}
 import com.huawei.excelsior.jet.assembler.cbc.NewAsmParser
+import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder
+import com.huawei.excelsior.jet.assembler.objfile.{AotObjectWriter, AotUnitRefs}
+import com.huawei.excelsior.objfile.elf.Elf64Writer
 
 import scala.collection.mutable
 import scala.util.Using
@@ -254,8 +257,8 @@ object CangjieMain {
           import scala.jdk.CollectionConverters.*
           val path = Paths.get(name).normalize()
           val lines = Files.readAllLines(path)
-          val successful = NewAsmParser(builder, lines.asScala.toSeq).parse()
-          if (!successful) {
+          val parser = NewAsmParser(builder, lines.asScala.toSeq, Environment.TARGET_CPU_ARCH)
+          if (!parser.parse()) {
             shouldNotReachHere(s"Failed to parse: $name")
           }
         } else {
@@ -472,6 +475,36 @@ object CangjieMain {
     Path(xiEnv.config.equation("outputname").toString + ".cbc")
   }
 
+  /** Writes the `.cbc` payload, then the object file the unit needs beside it.
+    *
+    * Both files describe the same unit and share the numbering of its reference
+    * tables, so that numbering is collected once from the built file and handed
+    * to both writers.
+    */
+  private def writeCbcFile(file: CbcFileFormat.CbcFile): Unit = {
+    val unitRefs = file.aotUnitRefs
+    Using.resource(DataOutput.from(getOutputCbcPath)) { out =>
+      val encoder = CbcFileEncoder(file, unitRefs)
+      encoder.generate(out)
+      if (env.enabled(LogCbcFileStats)) {
+        encoder.printStats(xscala.io.stdout)
+      }
+    }
+    Option.when(unitRefs.methods.nonEmpty)(unitRefs).foreach(writeObjectFile)
+  }
+
+  /** The object file is an addition to the `.cbc`, written only when the unit
+    * actually has machine-code methods.
+    */
+  private def writeObjectFile(unitRefs: AotUnitRefs): Unit = {
+    val cbcPath = getOutputCbcPath
+    val name = cbcPath.name.stripSuffix(".cbc")
+    val objectFile = AotObjectWriter.write(unitRefs, Environment.TARGET_CPU_ARCH)
+    Using.resource(DataOutput.fromFile(Path(name + ".o").toString)) { out =>
+      Elf64Writer.writeTo(objectFile, out)
+    }
+  }
+
   private def getMetaCbcPath: Path = {
     val outputName = xiEnv.config.equation("outputname").toString
     env.pdb.getFile(Path(outputName).name + ".cbc")
@@ -526,9 +559,10 @@ object CangjieMain {
     xiEnv.config.setEquation2("CPURequirements", xiEnv.config.equation("CompilerCPURequirements"))
 
     if (targetArch == CBC) {
-      O2Env.stage(Stage.CBCFileGenerator) {
+      val cbcFile = O2Env.stage(Stage.CBCFileGenerator) {
         CBCFileGenerator.generate(cbcBuilder, getOutputCbcPath)
       }
+      writeCbcFile(cbcFile)
       xPDB.closeAll()
     } else {
       if (genDwarf) {

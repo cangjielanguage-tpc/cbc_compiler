@@ -16,6 +16,7 @@ import com.huawei.excelsior.jet.assembler.Label
 import com.huawei.excelsior.jet.assembler.Symbol
 import com.huawei.excelsior.jet.assembler.Width
 import com.huawei.excelsior.jet.assembler.amd64.Bits.{check, AM}
+import com.huawei.excelsior.jet.assembler.fixups.FuhSlot
 import com.huawei.excelsior.jet.assembler.fixups.RelocationKind
 
 /** Public interface of the assembler.
@@ -487,6 +488,19 @@ final class Assembler(features: Feature*) extends AsmEmitter.WithLiterals { self
   /** jump to target if condition */
   def jcc(cc: CC, target: Label): Unit =
     e.addFixup(new Fixups.Branch(target, cc, e.supports(Feature.SHORTJUMPS)))
+
+  // AOT support
+
+  /** Emit the call through a `slot_table` entry, as `call [slot_table + 16*s + 8]`.
+    *
+    * The displacement is the fixup, so the slot index can be minted later.
+    */
+  def fuhSlot(target: Symbol): FuhSlot = {
+    e.opAWMemRip(0xff, 2)
+    val fixup = new Fixups.FuhSlot(target)
+    addFixup(fixup)
+    fixup
+  }
 
   // Prefetches
 

@@ -21,7 +21,7 @@ import com.huawei.excelsior.jet.assembler.arm64.Enums.SelectOp.*
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.W.WZR
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.*
 import com.huawei.excelsior.jet.assembler.arm64.immediates.{BitMaskImm, ShiftedImm16}
-import com.huawei.excelsior.jet.assembler.fixups.{Relocation, RelocationKind}
+import com.huawei.excelsior.jet.assembler.fixups.{FuhSlot, Relocation, RelocationKind}
 import xscala.util.MathUtils
 import xscala.util.MathUtils.*
 
@@ -443,6 +443,16 @@ class Assembler extends AsmEmitter.WithLiterals {
 
   def tbz (rt: IRegister, imm: Int, label: Label): Unit = emit(new Fixups.TestBranch(false, rt, imm, label))
   def tbnz(rt: IRegister, imm: Int, label: Label): Unit = emit(new Fixups.TestBranch(true, rt, imm, label))
+
+  ////////////////////////////////////////////////////////////////////////////////
+  // AOT support
+
+  // `ldr ip1, [slot_table + 16*s + 8]`; the caller then does `blr ip1`.
+  def fuhSlot(target: Symbol): FuhSlot = {
+    val fixup = new Fixups.FuhSlot(target)
+    addFixup(fixup)
+    fixup
+  }
 
   ////////////////////////////////////////////////////////////////////////////////
   // Floating point instructions

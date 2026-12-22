@@ -14,7 +14,7 @@ import com.huawei.excelsior.common.CodeHelpers.{notImplemented, shouldNotReachHe
 import com.huawei.excelsior.jet.assembler.Segment
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, FieldFlag, MethodFlag, TypeEnumKind, TypeFlag}
 import com.huawei.excelsior.jet.assembler.cbc.isa12.{Assembler, LivenessInfoCollector}
-import com.huawei.excelsior.jet.assembler.cbc.{CbcFileEncoder, CbcFileFormat, ExceptionTable, SourceCodeInfo}
+import com.huawei.excelsior.jet.assembler.cbc.{CbcFileFormat, ExceptionTable, SourceCodeInfo}
 import com.huawei.excelsior.jet.compiler.Env.targetPlatform
 import com.huawei.excelsior.jet.compiler.TypeProvider
 import com.huawei.excelsior.jet.compiler.abi.XTableGenerator
@@ -31,11 +31,10 @@ import com.huawei.excelsior.jet.compiler.symlevel.*
 import com.huawei.excelsior.jet.compiler.symlevel.Type.asClassType
 import com.huawei.excelsior.jet.compiler.types.ReferenceTypes.ReferenceType
 import com.huawei.excelsior.jet.util.{Closure, Worklist}
-import xscala.io.{DataOutput, Path}
+import xscala.io.Path
 
 import scala.annotation.targetName
 import scala.collection.mutable
-import scala.util.Using
 
 object CbcFileEncoderAdapter {
 
@@ -60,7 +59,7 @@ object CbcFileEncoderAdapter {
     }
   }
 
-  def generate(builder: CbcFileFormat.Builder, output: Path): Unit = {
+  def generate(builder: CbcFileFormat.Builder, output: Path): CbcFileFormat.CbcFile = {
     // in CBC-only mode an imported AOT stub can shadow the full type in another CBC
     for (t <- typeDefs.accumulate if !env.enabled(BoolOption.CbcOnly) || t.isCHIRDef) {
       TypeWrapper(t).build(builder.newTypeBuilder())
@@ -91,6 +90,8 @@ object CbcFileEncoderAdapter {
     }
 
     builder.setBytecodeVersion(Assembler.BYTECODE_VERSION)
+    builder.setFingerprint(output.name.stripSuffix(".cbc"))
+    builder.setFingerprint(output.name.stripSuffix(".cbc"))
 
     val (cbcDeps, importedDeps) = allClasses.filter(_.isCangjiePackage).partition(_.isCHIRDef)
     builder.addCbcDeps(cbcDeps.map(_.getName).mkString(":"))
@@ -116,13 +117,7 @@ object CbcFileEncoderAdapter {
       env.enabled(BoolOption.KeepCFuncWrapperSource)
     )
 
-    Using.resource(DataOutput.from(output)) { out =>
-      val encoder = CbcFileEncoder(result)
-      encoder.generate(out)
-      if (env.enabled(BoolOption.LogCbcFileStats)) {
-        encoder.printStats(xscala.io.stdout)
-      }
-    }
+    result
   }
 
   def sendCode(m: Method, seg: Segment,

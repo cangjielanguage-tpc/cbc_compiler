@@ -16,9 +16,11 @@ import com.huawei.excelsior.jet.assembler.arm64.immediates.ShiftedImm16
 import com.huawei.excelsior.jet.assembler.fixups.*
 import com.huawei.excelsior.common.CodeHelpers.shouldNotCallThis
 import com.huawei.excelsior.jet.assembler.AsmError.require
-import com.huawei.excelsior.jet.assembler.Width.W32
+import com.huawei.excelsior.jet.assembler.Width.{W32, W64}
 import com.huawei.excelsior.jet.assembler.arm64.Enums.AddSubOp.ADD
 import com.huawei.excelsior.jet.assembler.arm64.Enums.LogicalOp.ANDS
+import com.huawei.excelsior.jet.assembler.arm64.Enums.MemOp.LD
+import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP0, IP1}
 import com.huawei.excelsior.jet.assembler.arm64.Bits.getZR
 import com.huawei.excelsior.jet.assembler.arm64.Bits.noSP
 import com.huawei.excelsior.jet.assembler.fixups.RelocationKind.*
@@ -182,6 +184,34 @@ private[arm64] object Fixups {
       for (i <- 0 until count) {
         emitAt(i, Bits.nop)
       }
+    }
+  }
+
+  /** The address of a `slot_table` entry, then a load from it, in three
+    * instructions.
+    *
+    * aarch64 has no indirect call through memory, so the call site builds the
+    * slot address, loads it, and the caller follows with `blr IP1`.
+    *
+    * The load takes the slot offset as an unsigned immediate scaled by 8, which
+    * is a plain field of the instruction word: it needs no relocation, only a
+    * write once the slot is known. It caps the table at 2047 entries. `IP0`/`IP1`
+    * are the intra-procedure-call scratch registers, which is exactly what the
+    * call sequence may clobber.
+    */
+  class FuhSlot(_target: Symbol)
+    extends com.huawei.excelsior.jet.assembler.fixups.FuhSlot(INSTR_SIZE * 3, _target) with Utils {
+
+    override protected def guts = Fixup.seq(target)
+
+    override def resolve(converter: Relocation.Converter): Unit = {
+      emitAt(0, Bits.adrp(IP0, 0), ARM64_ADRP_IMM, table, converter)
+
+      // TODO: fold the low 12 bits into the load with R_AARCH64_LDST64_ABS_LO12_NC
+      // and drop the `add`, once the relocation exists.
+      emitAt(1, Bits.addSub(ADD, IP0, IP0, ShiftedImm12.encode(0)), ARM64_ADD_IMM_LO12, table, converter)
+
+      emitAt(2, Bits.loadStoreReg(LD, W64, IP1, Arg.M(IP0, slot * 16 + 8)))
     }
   }
 }

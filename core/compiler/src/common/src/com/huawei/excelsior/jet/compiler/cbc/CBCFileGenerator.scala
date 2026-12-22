@@ -29,7 +29,7 @@ object CBCFileGenerator {
 
   private[compiler] lazy val localNameSuffix: String = "$cbc$" + Path(env.valueOf(StrOption.OutputName)).name
 
-  def generate(builder: CbcFileFormat.Builder, output: Path): Unit = {
+  def generate(builder: CbcFileFormat.Builder, output: Path): CbcFileFormat.CbcFile = {
     CbcFileEncoderAdapter.generate(builder, output)
   }
 

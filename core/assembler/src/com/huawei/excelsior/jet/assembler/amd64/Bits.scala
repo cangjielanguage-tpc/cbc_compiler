@@ -146,6 +146,13 @@ private[amd64] abstract class Bits(features: Feature*) {
     formatSR(baseOpcode, reg, FIXED_WIDTH)
   }
 
+  // smth m/r: ME format with a RIP-relative operand of fixed width; the displacement
+  // is a fixup of its own, so it is not emitted here
+  def opAWMemRip(opc: Int, opcodeExt: Int): Unit = {
+    opcode(opc)
+    modRMByte(0, opcodeExt, 0x05) // mod = 00, rm = 101: rip + disp32
+  }
+
   // movXx[d] r, m/r: MR format, allowed sizes: dst{2, 4, 8}, src{srcWidth}, dstSize > srcSize
   def movXxR_A(opcode: Int, dst: Register, src: AddrMode): Unit = {
     val wdst = width(dst)

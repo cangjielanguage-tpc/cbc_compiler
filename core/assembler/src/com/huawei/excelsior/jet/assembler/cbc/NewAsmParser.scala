@@ -8,6 +8,8 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
+import com.huawei.excelsior.common.Arch
+import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.BuiltinSignature.Nothing
 import com.huawei.excelsior.jet.assembler.cbc.CbcTypeKind.INVALID
@@ -36,7 +38,7 @@ import scala.collection.{immutable, mutable}
 /**
   * Assembler that utilizes per-line tokenization.
  */
-class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
+class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String], arch: Arch) {
 
   private type LineNumber = Int
   private case class Error(msg: String, ln: LineNumber, begin: Int, end: Int)
@@ -640,13 +642,17 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
 
     private def or(a: Int, b: Int) = a | b
 
+    private var aot = false
+
     override def parse(stream: TokenStream) = stream.consume() match {
       case Kw(KeywordKind.Flags) =>
         while (!stream.current.isEnd) {
           val t = stream.consume()
           t match {
             case Ident(str) => Flags.methodFlags.get(str) match {
-              case Some(f) => builder.addFlag(f)
+              case Some(f) =>
+                if (f == MethodFlag.AOT) aot = true
+                builder.addFlag(f)
               case _ =>
                 errors += stream.newError("Unexpected flag", t)
             }
@@ -691,7 +697,8 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
         builder.getCodeBuilder().setUsedNonVolFRegsMask(mask)
         Continue
       case Kw(KeywordKind.Code) =>
-        Push(CodeParser(builder.getCodeBuilder()))
+        if (aot) Push(MachineCodeParser(builder))
+        else Push(CodeParser(builder.getCodeBuilder()))
       case Kw(KeywordKind.MethodTypeName) =>
         val name = stream.parseStr()
         builder.setTypeName(name)
@@ -730,6 +737,27 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
     def us: Untyped = comma(stream.parseUntyped())
     def ts: Typed = comma(stream.parseTyped())
     def str: String = comma(stream.parseStr())
+
+    /** The registers holding a call's arguments, in order; a call may have
+      * none, in which case there is no comma to read either.
+      */
+    private def iregs: Seq[Register.IR] = {
+      val regs = mutable.ArrayBuffer.empty[Register.IR]
+      if (stream.current.is(Comma)) {
+        stream.consume()
+        while (!stream.current.isEnd) {
+          regs += stream.parseIReg()
+          if (stream.current.is(Comma)) stream.consume()
+        }
+      }
+      regs.toSeq
+    }
+
+    def callTarget: (MethodReference, Seq[Register.IR]) =
+      (methodRefs.getOrElse(stream.parseRef(), fakeMethodRef), iregs)
+
+    def foreignTarget: (String, Seq[Register.IR]) = (stream.parseStr(), iregs)
+
     def float: Double = comma(stream.parseFloat())
     def label: Label = comma(labels.get(stream.parseIdent()))
     def cc: BranchOp = comma(stream.parseCC())
@@ -771,6 +799,10 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
   private class LabelsMap(segment: Segment) extends Labels {
     private val map = mutable.LinkedHashMap.empty[String, Label]
     def get(str: String): Label = map.getOrElseUpdate(str, segment.newLabel)
+  }
+
+  private object NoLabels extends Labels {
+    def get(str: String): Label = shouldNotReachHere("label in machine code")
   }
 
   private class CodeParser(builder: MethodCode.Builder) extends Parser {
@@ -852,6 +884,42 @@ class NewAsmParser(builder: CbcFileFormat.Builder, val allLines: Seq[String]) {
     }
   }
 
+  /** Parses the body of a method whose body is machine code.
+    *
+    * A sibling of [[CodeParser]] rather than a mode of it: the CBC path stays
+    * byte-for-byte unchanged (every existing test goes through it), and the two
+    * produce different artifacts -- a [[MethodCode]] versus an [[AotMethodCode]].
+    *
+    * The emitter is bound to the segment for the parser's whole life, and the
+    * segment is handed to the builder on `@end`.
+    */
+  private class MachineCodeParser(builder: CbcFileFormat.Method.Builder) extends Parser {
+    private val segment = new Segment()
+    private val emitter = MachineEmitter(arch)
+
+    emitter.setUp(segment)
+    emitter.prologue()
+
+    override def parse(stream: TokenStream): Step = {
+      val tok = stream.consume()
+      tok match {
+        case Ident(instrName) =>
+          MachineInstructionParser.invoke(instrName, emitter, Arguments(stream, NoLabels), onError = () => {
+            errors += stream.newError(s"failed to find instruction $instrName", tok)
+          })
+          Continue
+        case Kw(KeywordKind.End) =>
+          builder.setAotSegment(segment)
+          End
+        case t: Eol =>
+          Continue // empty line
+        case t =>
+          errors += stream.newError(s"Unexpected token in machine code definition $t")
+          Continue
+      }
+    }
+  }
+
   private class FieldParser(builder: CbcFileFormat.Field.Builder) extends Parser {
     override def parse(stream: TokenStream) = stream.consume() match {
       case Kw(KeywordKind.Flags) =>
@@ -928,6 +996,8 @@ private trait ArgStream {
   def us: Untyped
   def ts: Typed
   def str: String
+  def callTarget: (MethodReference, Seq[Register.IR])
+  def foreignTarget: (String, Seq[Register.IR])
   def float: Double
   def label: Label
   def cc: BranchOp
@@ -1597,4 +1667,37 @@ private object InstructionParser {
 
   instr("load.type.info.obj") { (a, s) => a.loadTypeInfoObj(s.ireg, s.ireg) }
 
+}
+
+/** Machine-code counterpart of [[InstructionParser]].
+  *
+  * The registry is separate because the two parsers drive different assemblers:
+  * this one emits real machine code through [[MachineEmitter]], the other CBC
+  * bytecode. Keeping them apart is what lets the CBC path stay untouched.
+  */
+private object MachineInstructionParser {
+  private case class Instruction(routine: (MachineEmitter, ArgStream) => Unit)
+  private val instructions = mutable.HashMap.empty[String, Instruction]
+
+  private def instr(name: String)(routine: (MachineEmitter, ArgStream) => Unit): Unit =
+    instructions.put(name, Instruction(routine)).ensuring(_.isEmpty, s"duplicate machine instruction $name")
+
+  def invoke(name: String, emitter: MachineEmitter, args: ArgStream, onError: () => Unit): Unit = instructions.get(name) match {
+    case Some(instr) => instr.routine(emitter, args)
+    case _ => onError()
+  }
+
+  // Only return and the moves a body needs to produce a value.
+  instr("ret.64")  { (e, s) => e.ret(s.ireg) }
+  instr("ret.ref") { (e, s) => e.ret(s.ireg) }
+
+  instr("movi.64") { (e, s) => e.movi64(s.ireg, s.int) }
+  instr("mov.64")  { (e, s) => e.mov64(s.ireg, s.ireg) }
+  instr("mov.ref") { (e, s) => e.movRef(s.ireg, s.ireg) }
+
+  // A direct call goes through the callee's `slot_table` entry, because the
+  // callee may be interpreted; a foreign one is reached by name, because the
+  // linker is the only thing that knows where it is.
+  instr("call.direct")  { (e, s) => val (t, args) = s.callTarget; e.callDirect(t, args) }
+  instr("call.foreign") { (e, s) => val (name, args) = s.foreignTarget; e.callForeign(name, args) }
 }

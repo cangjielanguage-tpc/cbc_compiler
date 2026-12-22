@@ -11,6 +11,7 @@ package com.huawei.excelsior.jet.assembler.amd64
 import com.huawei.excelsior.jet.assembler.Width.W32
 import com.huawei.excelsior.jet.assembler.Width.W8
 import com.huawei.excelsior.jet.assembler.fixups.RelocationKind.CODE_OFFS32
+import com.huawei.excelsior.jet.assembler.fixups.RelocationKind.OFFS32
 import com.huawei.excelsior.jet.assembler.{Fixup, Label, Symbol}
 import com.huawei.excelsior.jet.assembler.fixups.Alignment
 import com.huawei.excelsior.jet.assembler.fixups.ControlFixup
@@ -99,5 +100,26 @@ private[amd64] object Fixups {
     }
 
     override protected def guts = Fixup.seq(target, link)
+  }
+
+  /** The displacement of `call qword ptr [rip + slot_table + 16 * s + 8]`.
+    *
+    * The opcode and ModR/M byte come from [[Bits]], so what is left here is the
+    * `disp32` field alone. The call site is that one instruction: it reads
+    * `slot_table[s].target` and calls it, so no register is clobbered and no
+    * other instruction is needed.
+    *
+    * The operand is RIP-relative, so the addend is the slot offset less the
+    * distance from the field to the end of the instruction.
+    */
+  final class FuhSlot(_target: Symbol)
+    extends com.huawei.excelsior.jet.assembler.fixups.FuhSlot(W32.nbytes, _target) {
+
+    override def resolve(converter: Relocation.Converter): Unit = {
+      segment.setSigned(W32, position, slot.toLong * 16 + 8 - 4)
+      converter.send(position, OFFS32, table)
+    }
+
+    override protected def guts = Fixup.seq(target)
   }
 }

@@ -27,5 +27,6 @@ lazy val xpackii                   = Build.xpackii
 lazy val chirLib                   = Build.chirLib
 lazy val cbcAsm                    = Build.cbcAsm
 lazy val patchGen                  = Build.patchGen
+lazy val objfile                   = Build.objfile
 
 inThisBuild(Build.thisBuildSettings)

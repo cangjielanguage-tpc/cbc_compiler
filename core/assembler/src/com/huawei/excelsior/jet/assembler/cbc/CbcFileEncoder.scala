@@ -8,10 +8,12 @@
 
 package com.huawei.excelsior.jet.assembler.cbc
 
+import com.huawei.excelsior.common.CodeHelpers.shouldNotReachHere
 import com.huawei.excelsior.jet.assembler.{Segment, Symbol}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder.{FILE_VERSION, Index, Offset}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.TypeEnumKind.{NotEnum, Option0, Option1, Primitive, Union}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.{BuiltinSignature, *}
+import com.huawei.excelsior.jet.assembler.objfile.AotUnitRefs
 import com.huawei.excelsior.jet.assembler.cbc.FieldTag.{SlebConst, U64Const, UlebConst}
 import com.huawei.excelsior.jet.assembler.cbc.Utils.writeSequence
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector
@@ -31,17 +33,24 @@ object CbcFileEncoder {
   type Offset = Int
 
   def gen(file: CbcFile, output: DataOutput): Unit =
-    CbcFileEncoder(file).generate(output)
+    gen(file, AotUnitRefs.empty, output)
 
-  def apply(file: CbcFile): CbcFileEncoder = {
-    val generator = new CbcFileEncoder(file)
+  def gen(file: CbcFile, unitRefs: AotUnitRefs, output: DataOutput): Unit =
+    CbcFileEncoder(file, unitRefs).generate(output)
+
+  def apply(file: CbcFile): CbcFileEncoder = apply(file, AotUnitRefs.empty)
+
+  def apply(file: CbcFile, unitRefs: AotUnitRefs): CbcFileEncoder = {
+    val generator = new CbcFileEncoder(file, unitRefs)
     file.types.foreach(generator.addType)
     file.extensions.foreach(generator.addExtension)
     generator
   }
 
-  private def defaultSymbolAdapter(s: Symbol): BytecodeReferenceSymbol =
-    s.asInstanceOf[BytecodeReferenceSymbol]
+  private[cbc] def methodReference(symbol: Symbol): MethodReference = symbol match {
+    case BytecodeReferenceSymbol(reference: MethodReference) => reference
+    case other => shouldNotReachHere(other)
+  }
 }
 
 class Statistics {
@@ -115,7 +124,7 @@ enum StatTag(val name: String, val children: StatTag*) {
   lazy val isRoot = !StatTag.values.exists(_.children.contains(this))
 }
 
-class CbcFileEncoder(file: CbcFile) { self =>
+class CbcFileEncoder(file: CbcFile, unitRefs: AotUnitRefs) { self =>
   private val globalPoolBuffer: ByteBuffer = new ByteBuffer()
 
   private val statistics = Statistics()
@@ -169,6 +178,7 @@ class CbcFileEncoder(file: CbcFile) { self =>
     def interfaceCallAotTable = self.interfaceCallAotTable
     def staticFieldAotTable = self.staticFieldAotTable
     def instanceFieldAotTable = self.instanceFieldAotTable
+    def unitRefs = self.unitRefs
   }
 
   def printStats(out: TextOutput): Unit = statistics.print(out)
@@ -205,6 +215,7 @@ class CbcFileEncoder(file: CbcFile) { self =>
     val indexSectionOffs = layout.offset() // index_section_off[0]
 
     layout.w32(file.mainTypeName.map(strings.add).getOrElse(-1)) // main type
+    layout.w32(file.fingerprint.map(strings.add).getOrElse(-1))  // this unit's fingerprint
     layout.w32(file.cbcDeps.map(strings.add).getOrElse(-1))      // cbc package dependencies
     layout.w32(file.aotDeps.map(strings.add).getOrElse(-1))      // aot lib dependencies
     layout.w32(file.foreignLibs.map(strings.add).getOrElse(-1))  // foreign libs
@@ -382,6 +393,7 @@ private enum MethodTag(val tag: Byte) {
   case SourceFile extends MethodTag(0x03)
   case LinkageName extends MethodTag(0x04)
   case GenericParameters extends MethodTag(0x05)
+  case AotCode extends MethodTag(0x06)
 }
 
 private enum FieldTag(val tag: Byte) {
@@ -425,6 +437,8 @@ private trait PoolProvider {
   def interfaceCallAotTable: AotTable
   def staticFieldAotTable: AotTable
   def instanceFieldAotTable: AotTable
+
+  def unitRefs: AotUnitRefs
 }
 
 private trait Table[Data] {
@@ -906,7 +920,26 @@ private class MethodPool extends Pool[Method] { self: RawPool with PoolProvider 
       output.putW8(MethodTag.GenericParameters.tag)
       output.putW8(data.genericParameters)
     }
+    if (data.aotCode.nonEmpty) {
+      // The body and the reference lists are both object-side, so the method
+      // definition only points at them. A machine-code method has no `.cbc`
+      // body, so this is also where its references enter the pool.
+      val aot = data.aotCode.flatMap(code => unitRefs.of(code.segment))
+      output.putW8(MethodTag.AotCode.tag)
+      output.putULEB(aot.map(_.defIndex).getOrElse(0))
+      writeAotRefs(output, aot.map(_.funcs).getOrElse(IndexedSeq.empty))
+      writeAotRefs(output, IndexedSeq.empty) // TODO: globals
+      writeAotRefs(output, IndexedSeq.empty) // TODO: types
+    }
     output.putW8(MethodTag.Nothing.tag)
+  }
+
+  private def writeAotRefs(output: DataOutput, refs: IndexedSeq[AotUnitRefs.Entry]): Unit = {
+    output.putULEB(refs.length)
+    for (entry <- refs) {
+      output.putULEB(methodRefs.add(CbcFileEncoder.methodReference(entry.reference)))
+      output.putULEB(entry.index)
+    }
   }
 }
 
