@@ -27,6 +27,11 @@ class ScalaCollectionsSuite extends CommonSuite {
     groupMapReduce(Seq(1, 2, 3))(_ % 2 == 0)(_ * 2)(_ + _) shouldBe Map(true -> 4, false -> 8)
   }
 
+  test("sortByFrequency") {
+    sortByFrequency(Iterator(1, 2, 1, 3, 4, 3, 2, 3)).toList shouldBe
+      List(3 -> 3, 1 -> 2, 2 -> 2, 4 -> 1)
+  }
+
   test("sequence") {
     sequence(Seq()) shouldBe Some(Seq())
     sequence(Seq(Some(1), Some(2))) shouldBe Some(Seq(1, 2))
