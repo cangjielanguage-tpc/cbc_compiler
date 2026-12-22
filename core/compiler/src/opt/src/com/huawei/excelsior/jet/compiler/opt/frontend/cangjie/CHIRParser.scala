@@ -827,6 +827,14 @@ trait CHIRParser
             val size = resSig.bits
             val signed = resSig.signed
 
+            // every CHIR shift policy maps to the same checked shift
+            // `count` is a full signed i64 sign-extended value, so
+            // overflow/negative exception cases are determined by cbc-engine
+            def checkedShift(op: ArithOp): Node = {
+              val count = BitFieldExtract(LongType, 0, rsig.asInstanceOf[Integral].bits, signExtension = true, rraw)
+              CheckedShift(sig.toAsm, op)(l, count)
+            }
+
             e.overflowStrategy match {
               case CHIR.OverflowStrategy.Wrapping | CHIR.OverflowStrategy.Na =>
                 e.kind match {
@@ -835,10 +843,8 @@ trait CHIRParser
                   case CHIR.Binary.Kind.Mul => Mul(l, r)
                   case CHIR.Binary.Kind.Div => DivisorCheck()(r); IDivRemOp(tpe, isUnsigned = !signed, isDiv = true)(l, r)
                   case CHIR.Binary.Kind.Mod => DivisorCheck()(r); IDivRemOp(tpe, isUnsigned = !signed, isDiv = false)(l, r)
-                  case CHIR.Binary.Kind.LShift => Shift(ArithOp.LSL, l, BitFieldExtract.Truncate(r)) // TODO explicit overshift check in compiler or runtime
-                  case CHIR.Binary.Kind.RShift =>
-                    val op = if (sig.toAsm.isSigned) ArithOp.ASR else ArithOp.LSR // Cangjie has arithmetic shift in case of signed left operand
-                    Shift(op, l, BitFieldExtract.Truncate(r)) // TODO explicit overshift check in compiler or runtime
+                  case CHIR.Binary.Kind.LShift => checkedShift(ArithOp.LSL)
+                  case CHIR.Binary.Kind.RShift => checkedShift(if (signed) ArithOp.ASR else ArithOp.LSR) // Cangjie has arithmetic shift in case of signed left operand
                   case CHIR.Binary.Kind.And => And(l, r)
                   case CHIR.Binary.Kind.Or => Or(l, r)
                   case CHIR.Binary.Kind.Xor => Xor(l, r)
@@ -850,12 +856,7 @@ trait CHIRParser
               case CHIR.OverflowStrategy.Throwing =>
                 val width = sig.toAsm.width
                 val larg = CheckedOp.normalizeArg(tpe, width, signed, l)
-                val rarg = e.kind match {
-                  case CHIR.Binary.Kind.LShift | CHIR.Binary.Kind.RShift =>
-                    val countSig = rsig.asInstanceOf[Integral]
-                    BitFieldExtract(tpe, 0, Math.min(countSig.bits, typeSizeInBits(tpe)), countSig.signed, r)
-                  case _ => CheckedOp.normalizeArg(tpe, width, signed, r)
-                }
+                val rarg = CheckedOp.normalizeArg(tpe, width, signed, r)
                 val normalizedArgs = Seq(larg, rarg)
                 e.kind match {
                   case CHIR.Binary.Kind.Add => CheckedOp(tpe, width, CheckedOp.Kind.ADD, signed, method.isManaged)(normalizedArgs: _*)
@@ -864,8 +865,8 @@ trait CHIRParser
                   case CHIR.Binary.Kind.Div => CheckedOp(tpe, width, CheckedOp.Kind.DIV, signed, method.isManaged)(normalizedArgs: _*)
                   case CHIR.Binary.Kind.Mod => DivisorCheck()(r); IDivRemOp(tpe, isUnsigned = !signed, isDiv = false)(normalizedArgs: _*)
                   case CHIR.Binary.Kind.Exp => CheckedOp(tpe, width, CheckedOp.Kind.POW, signed, method.isManaged)(normalizedArgs: _*)
-                  case CHIR.Binary.Kind.LShift => CheckedOp(tpe, width, CheckedOp.Kind.LSHIFT, signed, method.isManaged)(normalizedArgs: _*)
-                  case CHIR.Binary.Kind.RShift => CheckedOp(tpe, width, CheckedOp.Kind.RSHIFT, signed, method.isManaged)(normalizedArgs: _*)
+                  case CHIR.Binary.Kind.LShift => checkedShift(ArithOp.LSL)
+                  case CHIR.Binary.Kind.RShift => checkedShift(if (signed) ArithOp.ASR else ArithOp.LSR)
                   case CHIR.Binary.Kind.Or  => Or(l, r)
                   case CHIR.Binary.Kind.And => And(l, r)
                   case CHIR.Binary.Kind.Xor => Xor(l, r)
@@ -876,23 +877,19 @@ trait CHIRParser
                 val width = sig.toAsm.width
                 val larg = SaturatingOp.normalizeArg(l.tpe, width, signed, l)
                 val rarg = SaturatingOp.normalizeArg(r.tpe, width, signed, r)
-                val kind = e.kind match {
-                  case CHIR.Binary.Kind.Add    => SaturatingOp.Kind.ADD
-                  case CHIR.Binary.Kind.Sub    => SaturatingOp.Kind.SUB
-                  case CHIR.Binary.Kind.Mul    => SaturatingOp.Kind.MUL
-                  case CHIR.Binary.Kind.Div    => SaturatingOp.Kind.DIV
-                  case CHIR.Binary.Kind.Mod    => SaturatingOp.Kind.MOD
-                  case CHIR.Binary.Kind.Exp    => assert(size == 64); SaturatingOp.Kind.POW
-                  case CHIR.Binary.Kind.LShift => SaturatingOp.Kind.SHL
-                  case CHIR.Binary.Kind.RShift => SaturatingOp.Kind.SHR
-                  case x => shouldNotReachHere(s"unexpected saturating binary expression: ${x}")
-                }
-                if (e.kind == CHIR.Binary.Kind.Div || e.kind == CHIR.Binary.Kind.Mod) {
+                e.kind match {
+                  case CHIR.Binary.Kind.Add    => SaturatingOp(tpe, width, SaturatingOp.Kind.ADD, signed)(larg, rarg)
+                  case CHIR.Binary.Kind.Sub    => SaturatingOp(tpe, width, SaturatingOp.Kind.SUB, signed)(larg, rarg)
+                  case CHIR.Binary.Kind.Mul    => SaturatingOp(tpe, width, SaturatingOp.Kind.MUL, signed)(larg, rarg)
                   // A zero divisor throws (ArithmeticException); saturating
                   // division saturates `min / -1` instead of overflowing.
-                  DivisorCheck()(r)
+                  case CHIR.Binary.Kind.Div => DivisorCheck()(r); SaturatingOp(tpe, width, SaturatingOp.Kind.DIV, signed)(larg, rarg)
+                  case CHIR.Binary.Kind.Mod => DivisorCheck()(r); SaturatingOp(tpe, width, SaturatingOp.Kind.MOD, signed)(larg, rarg)
+                  case CHIR.Binary.Kind.Exp => assert(size == 64); SaturatingOp(tpe, width, SaturatingOp.Kind.POW, signed)(larg, rarg)
+                  case CHIR.Binary.Kind.LShift => checkedShift(ArithOp.LSL)
+                  case CHIR.Binary.Kind.RShift => checkedShift(if (signed) ArithOp.ASR else ArithOp.LSR)
+                  case x => shouldNotReachHere(s"unexpected saturating binary expression: ${x}")
                 }
-                SaturatingOp(tpe, width, kind, signed)(larg, rarg)
             }
         }
         state(e) = n

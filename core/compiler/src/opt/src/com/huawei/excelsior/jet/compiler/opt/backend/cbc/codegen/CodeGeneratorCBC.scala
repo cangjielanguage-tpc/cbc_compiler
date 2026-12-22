@@ -239,8 +239,6 @@ trait CodeGeneratorCBC
             case CheckedOp.Kind.ADD => if (op.signed) asm.caddi(d, l, r, op.width) else asm.cuaddi(d, l, r, op.width)
             case CheckedOp.Kind.SUB => if (op.signed) asm.csubi(d, l, r, op.width) else asm.cusubi(d, l, r, op.width)
             case CheckedOp.Kind.MUL => if (op.signed) asm.cmuli(d, l, r, op.width) else asm.cumuli(d, l, r, op.width)
-            case CheckedOp.Kind.LSHIFT => asm.clsli(d, l, r, op.width)
-            case CheckedOp.Kind.RSHIFT => if (op.signed) asm.casri(d, l, r, op.width) else asm.clsri(d, l, r, op.width)
             case CheckedOp.Kind.POW => assert(op.signed); asm.cpowi(d, l, r, op.width)
           }
 
@@ -251,14 +249,29 @@ trait CodeGeneratorCBC
             case CheckedOp.Kind.MUL if d == r && d != l => if (op.signed) asm.cmul(d, r, l, op.width) else asm.cumul(d, r, l, op.width)
             case CheckedOp.Kind.ADD => if (op.signed) asm.cadd(d, l, r, op.width) else asm.cuadd(d, l, r, op.width)
             case CheckedOp.Kind.MUL => if (op.signed) asm.cmul(d, l, r, op.width) else asm.cumul(d, l, r, op.width)
-            case CheckedOp.Kind.LSHIFT => asm.clsl(d, l, r, op.width)
-            case CheckedOp.Kind.RSHIFT => if (op.signed) asm.casr(d, l, r, op.width) else asm.clsr(d, l, r, op.width)
             case CheckedOp.Kind.SUB => if (op.signed) asm.csub(d, l, r, op.width) else asm.cusub(d, l, r, op.width)
             case CheckedOp.Kind.DIV => assert(op.signed); asm.cdiv(d, l, r, op.width)
             case CheckedOp.Kind.POW => assert(op.signed); asm.cpow(d, l, r, op.width)
           }
       }
       registerImplicitException(op)
+    }
+
+    private def genCheckedShift(n: CheckedShift): Unit = {
+      (n, n.value, n.count) match {
+        case (IReg(d), IReg(l), IntegralConst(c)) => n.op match {
+          case LSL => asm.clsli(d, l, c, n.asmType.width)
+          case LSR => asm.clsri(d, l, c, n.asmType.width)
+          case ASR => asm.casri(d, l, c, n.asmType.width)
+        }
+
+        case (IReg(d), IReg(l), IReg(r)) => n.op match {
+          case LSL => asm.clsl(d, l, r, n.asmType.width)
+          case LSR => asm.clsr(d, l, r, n.asmType.width)
+          case ASR => asm.casr(d, l, r, n.asmType.width)
+        }
+      }
+      registerImplicitException(n)
     }
 
     private def genSaturatingOp(op: SaturatingOp): Unit = {
@@ -274,10 +287,6 @@ trait CodeGeneratorCBC
         case (SaturatingOp.Kind.MOD, true)  => Saturating.Mod
         case (SaturatingOp.Kind.MOD, false) => Saturating.UMod
         case (SaturatingOp.Kind.POW, true)  => Saturating.Pow
-        case (SaturatingOp.Kind.SHL, true)  => Saturating.Lsl
-        case (SaturatingOp.Kind.SHL, false) => Saturating.ULsl
-        case (SaturatingOp.Kind.SHR, true)  => Saturating.Asr
-        case (SaturatingOp.Kind.SHR, false) => Saturating.Lsr
       }
 
       (op, op.l, op.r) match {
@@ -285,8 +294,6 @@ trait CodeGeneratorCBC
           op.kind match {
             case SaturatingOp.Kind.ADD => asm.satBinaryImm(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.MUL => asm.satBinaryImm(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.SHL => asm.satBinaryImm(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.SHR => asm.satBinaryImm(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.SUB => asm.satBinaryImm(opcode, op.width, d, l, r)
             case _ => shouldNotReachHere(s"no immediate encoding for saturating ${op.kind}")
           }
@@ -298,8 +305,6 @@ trait CodeGeneratorCBC
             case SaturatingOp.Kind.MUL if d == r && d != l => asm.satBinary(opcode, op.width, d, r, l)
             case SaturatingOp.Kind.ADD => asm.satBinary(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.MUL => asm.satBinary(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.SHL => asm.satBinary(opcode, op.width, d, l, r)
-            case SaturatingOp.Kind.SHR => asm.satBinary(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.SUB => asm.satBinary(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.DIV => asm.satBinary(opcode, op.width, d, l, r)
             case SaturatingOp.Kind.MOD => asm.satBinary(opcode, op.width, d, l, r)
@@ -1447,6 +1452,7 @@ trait CodeGeneratorCBC
         case x: LogicalBinaryOp            => genLogical(x)
         case x: CheckedUnary               => genCheckedUnary(x)
         case x: CheckedOp                  => genCheckedOp(x)
+        case x: CheckedShift               => genCheckedShift(x)
         case x: SaturatingOp               => genSaturatingOp(x)
         case x: ArithCommutativeOp         => genArithCommutativeOp(x)
         case x: TypeSize                   => genTypeSize(x)

@@ -220,6 +220,7 @@ trait Serialization extends IOComponent { self: Universe =>
         case _: NewArrayCopyRT => NewArrayCopyRT.Proto
         case _: Add => Add.Proto
         case _: CheckedOp => CheckedOp.Proto
+        case _: CheckedShift => CheckedShift.Proto
         case _: SaturatingOp => SaturatingOp.Proto
         case _: Mul => Mul.Proto
         case _: Sub => Sub.Proto

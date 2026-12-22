@@ -327,7 +327,7 @@ trait SimpleNodes { self: Universe with Nodes =>
 
   object CheckedOp {
     enum Kind:
-      case ADD, SUB, MUL, DIV, POW, LSHIFT, RSHIFT
+      case ADD, SUB, MUL, DIV, POW
     import Kind._
 
     def normalizeArg(tpe: Type, from: Width, signed: Boolean, x: Node): Node = BitFieldExtract.BFX(tpe, 0, from.nbits, signed, x)
@@ -374,6 +374,34 @@ trait SimpleNodes { self: Universe with Nodes =>
     object SecondtValueArg extends EdgeMatcher[CheckedOp](3)
   }
 
+  class CheckedShift private(proto: CheckedShift.Proto)
+    extends NodeWithFixedArgs(proto) with SpinalNode with CanThrow with ProducesValue {
+    def value = arg(2)
+    def count = arg(3)
+    def asmType = proto.asmType
+    def op = proto.op
+  }
+
+  object CheckedShift {
+    case class Proto private[CheckedShift](valueType: Type, asmType: AsmType, op: ArithOp)
+      extends FixedArgs[CheckedShift](ControlType, MemoryType, valueType, LongType)(valueType) with ControlValueTagged[CheckedShift] {
+      require(valueType.isIntegralType)
+      require(asmType.width.nbits <= typeSizeInBits(valueType))
+      require(op == ArithOp.LSL || op == ArithOp.LSR || op == ArithOp.ASR)
+
+      def newInstance() = new CheckedShift(this)
+    }
+
+    def proto(valueType: Type, asmType: AsmType, op: ArithOp) = {
+      Prototype.intern(Proto(valueType, asmType, op))
+    }
+
+    def apply(asmType: AsmType, op: ArithOp)(value: Node, count: Node): Node = {
+      require(count.tpe == LongType)
+      proto(value.tpe, asmType, op)(value, count)
+    }
+  }
+
   class SaturatingOp(proto: SaturatingOp.Proto) extends BinaryOp(proto) with ControlledNode {
     def width = proto.width
     def signed = proto.signed
@@ -383,7 +411,7 @@ trait SimpleNodes { self: Universe with Nodes =>
 
   object SaturatingOp {
     enum Kind:
-      case ADD, SUB, MUL, DIV, MOD, POW, SHL, SHR
+      case ADD, SUB, MUL, DIV, MOD, POW
 
     case class Proto(keyType: Type, kind: Kind, asmType: AsmType)
       extends BinaryOp.Controlled[SaturatingOp](keyType)(keyType) {
