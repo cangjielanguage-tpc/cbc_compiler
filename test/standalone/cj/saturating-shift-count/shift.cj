@@ -89,11 +89,13 @@ func tryShift(name: String, action: () -> Unit): Unit {
 main(): Int64 {
     println("shlU8(87,0)=${shlU8(87, 0)}")
     println("shlU8(87,7)=${shlU8(87, 7)}")
+    println("shlU8(128,1)=${shlU8(128, 1)}")
     tryShift("shlU8(87,8)", { => shlU8(87, 8); () })
     tryShift("shlU8(87,-5)", { => shlU8(87, -5); () })
     println("shrU8(240,4)=${shrU8(240, 4)}")
     tryShift("shrU8(240,8)", { => shrU8(240, 8); () })
     tryShift("shrU8(240,-1)", { => shrU8(240, -1); () })
+    println("shlI8(64,1)=${shlI8(64, 1)}")
     println("shlI8(-65,1)=${shlI8(-65, 1)}")
     println("shlI8(-65,7)=${shlI8(-65, 7)}")
     tryShift("shlI8(-65,8)", { => shlI8(-65, 8); () })

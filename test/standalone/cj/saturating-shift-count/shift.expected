@@ -1,10 +1,12 @@
 shlU8(87,0)=87
 shlU8(87,7)=128
+shlU8(128,1)=0
 shlU8(87,8)=Overshift: Value of right operand is greater than or equal to the width of left operand!
 shlU8(87,-5)=Overshift: Negative shift count!
 shrU8(240,4)=15
 shrU8(240,8)=Overshift: Value of right operand is greater than or equal to the width of left operand!
 shrU8(240,-1)=Overshift: Negative shift count!
+shlI8(64,1)=-128
 shlI8(-65,1)=126
 shlI8(-65,7)=-128
 shlI8(-65,8)=Overshift: Value of right operand is greater than or equal to the width of left operand!
