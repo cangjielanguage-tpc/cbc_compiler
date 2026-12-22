@@ -10,6 +10,7 @@ package com.huawei.excelsior.jet.compiler.opt.middle
 
 import com.huawei.excelsior.jet.assembler.{AsmType, Width}
 import com.huawei.excelsior.jet.compiler.CompilerSuite
+import com.huawei.excelsior.jet.compiler.bytecode.ArithOp.{ASR, LSL, LSR}
 import com.huawei.excelsior.jet.compiler.opt.CompilerPhases.CompilerPhase
 import com.huawei.excelsior.jet.compiler.opt.ir.CheckLevels
 import com.huawei.excelsior.jet.compiler.types.Guards.PointGuard
@@ -97,6 +98,64 @@ class SimplifyComponentSuite extends CompilerSuite
     makeCFG(1@@"x=cdiv64(lc(2),lc(6))")
     simplifyIR()
     n("x") shouldBe IntegralConst(LongType)(0)
+  }
+
+  test("checked shift simplifies with a folded count at the upper bound") {
+    makeCFG(1@@"entry")
+    val value = addNode(LongType)
+    makeNodes { at =>
+      at(1)
+      n("shift") = CheckedShift(AsmType.I64, LSL)(value, Add(LConst(60), LConst(3)))
+    }
+
+    simplifyIR()
+
+    inside(n("shift")) { case Shift(LSL, arg, IConst(63)) => arg shouldBe value }
+    b(1).blockEnd.inCtrl shouldBe b(1)
+  }
+
+  test("checked shift simplification preserves narrow results") {
+    def binaryConst(bits: String): Node = IConst(Integer.parseUnsignedInt(bits.replace("_", ""), 2))
+
+    makeCFG(1@@"entry")
+    makeNodes { at =>
+      at(1)
+      // The extra high bit must not affect the 8-bit shift result.
+      val value = binaryConst("1_11000001")
+      n("left") = CheckedShift(AsmType.I8, LSL)(value, LConst(1))
+      n("logicalRight") = CheckedShift(AsmType.U8, LSR)(value, LConst(1))
+      n("arithmeticRight") = CheckedShift(AsmType.I8, ASR)(value, LConst(1))
+      n("zero") = CheckedShift(AsmType.I8, LSL)(value, LConst(0))
+    }
+
+    simplifyIR()
+
+    n("left") shouldBe binaryConst("10000010")
+    n("logicalRight") shouldBe binaryConst("01100000")
+    n("arithmeticRight") shouldBe binaryConst("11111111_11111111_11111111_11100000")
+    n("zero") shouldBe binaryConst("11000001")
+  }
+
+  test("checked shift keeps its check for unknown or out-of-range counts") {
+    makeCFG(1@@"entry")
+    makeNodes { at =>
+      at(1)
+      val value = addNode()
+      for ((name, count) <- Seq(
+        "dynamic"  -> addNode(LongType),
+        "negative" -> LConst(-1),
+        "width"    -> LConst(8),
+        "large"    -> LConst(0x100000001L),
+      )) {
+        n(name) = CheckedShift(AsmType.U8, LSL)(value, count)
+      }
+    }
+
+    simplifyIR()
+
+    for (name <- Seq("dynamic", "negative", "width", "large")) {
+      n(name) shouldBe a[CheckedShift]
+    }
   }
 
   test("cyclic phies elimination") {
