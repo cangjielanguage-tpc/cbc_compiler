@@ -211,6 +211,7 @@ object MachineEmitter {
 private final class Amd64MachineEmitter extends MachineEmitter {
   import amd64.GPR
   import amd64.GPR.{R11, RAX, RBP, RCX, RDI, RDX, RSI, RSP}
+  import amd64.AddrMode.M
 
   override protected type Gen = amd64.Assembler
   override protected val gen = new amd64.Assembler
@@ -247,7 +248,9 @@ private final class Amd64MachineEmitter extends MachineEmitter {
   /** The slot load and the call are one instruction: the call reads
     * `slot_table[s].target` and calls it directly.
     */
-  override protected def callSlot(target: Symbol): Unit = gen.fuhSlot(target)
+  override protected def callSlot(target: Symbol): Unit = {
+    gen.call(M(new FuhTableSlot(target)))
+  }
 
   override protected def move(dst: GPR, src: GPR): Unit = gen.mov(dst, src)
 }
@@ -312,7 +315,7 @@ private final class Arm64MachineEmitter extends MachineEmitter {
     * aarch64 has no indirect call through memory.
     */
   override protected def callSlot(target: Symbol): Unit = {
-    gen.fuhSlot(target)
+    gen.ldTableSlot(IP1, IP0, new FuhTableSlot(target))
     gen.blr(IP1)
   }
 

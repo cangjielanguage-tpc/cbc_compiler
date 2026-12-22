@@ -50,8 +50,6 @@ reaches 32 kB past `slot_table` and the table holds at most 2047 slots.
 `x16` is `IP0`, the intra procedure call scratch register. `x9` and `x11` are
 mutual scratch registers used by the trampoline below.
 
-The two encodings live in `Fixups.FuhSlot` of `amd64` and of `arm64`.
-
 ## Slot
 
 ```c

@@ -8,7 +8,7 @@
 
 package com.huawei.excelsior.jet.assembler.fixups
 
-import com.huawei.excelsior.jet.assembler.{Fixup, Label, Symbol}
+import com.huawei.excelsior.jet.assembler.{Fixup, Label, Symbol, SymbolFixup, TableSlot}
 import com.huawei.excelsior.jet.assembler.fixups.RelocationKind.*
 
 import scala.annotation.nowarn
@@ -17,7 +17,7 @@ import scala.annotation.nowarn
   *
   * @author conwor
   */
-final class Relocation(val kind: RelocationKind, val target: Symbol, val addend: Int) extends FixedSizeFixup(kind.width.nbytes) {
+final class Relocation(val kind: RelocationKind, val target: Symbol, val addend: Int) extends FixedSizeFixup(kind.width.nbytes) with SymbolFixup {
   def this(kind: RelocationKind, target: Symbol) = this(kind, target, 0) // TODO-DECAF: use default parameters
 
   @nowarn("msg=match may not be exhaustive")
@@ -32,6 +32,9 @@ final class Relocation(val kind: RelocationKind, val target: Symbol, val addend:
       case (Label(targetSegment, targetPosition), OFFS32_IN_SEG) =>
         assert(targetSegment == segment)
         (targetPosition, null)
+
+      case (TableSlot(table, index, size, offset), OFFS32) =>
+        (index * size + offset, table)
 
       case _ =>
         (0, target)

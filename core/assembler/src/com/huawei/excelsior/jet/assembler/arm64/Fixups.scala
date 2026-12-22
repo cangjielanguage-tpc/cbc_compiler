@@ -11,6 +11,8 @@ package com.huawei.excelsior.jet.assembler.arm64
 import com.huawei.excelsior.jet.assembler.Fixup
 import com.huawei.excelsior.jet.assembler.Label
 import com.huawei.excelsior.jet.assembler.Symbol
+import com.huawei.excelsior.jet.assembler.SymbolFixup
+import com.huawei.excelsior.jet.assembler.TableSlot
 import com.huawei.excelsior.jet.assembler.arm64.immediates.ShiftedImm12
 import com.huawei.excelsior.jet.assembler.arm64.immediates.ShiftedImm16
 import com.huawei.excelsior.jet.assembler.fixups.*
@@ -19,12 +21,13 @@ import com.huawei.excelsior.jet.assembler.AsmError.require
 import com.huawei.excelsior.jet.assembler.Width.{W32, W64}
 import com.huawei.excelsior.jet.assembler.arm64.Enums.AddSubOp.ADD
 import com.huawei.excelsior.jet.assembler.arm64.Enums.LogicalOp.ANDS
-import com.huawei.excelsior.jet.assembler.arm64.Enums.MemOp.LD
+import com.huawei.excelsior.jet.assembler.arm64.Enums.MemOp.{LD, LDSX}
 import com.huawei.excelsior.jet.assembler.arm64.IRegister.X.{IP0, IP1}
 import com.huawei.excelsior.jet.assembler.arm64.Bits.getZR
 import com.huawei.excelsior.jet.assembler.arm64.Bits.noSP
 import com.huawei.excelsior.jet.assembler.fixups.RelocationKind.*
 import xscala.util.MathUtils.*
+import com.huawei.excelsior.jet.assembler.Width
 
 /** ARM64-specific fixups
   *
@@ -54,6 +57,13 @@ private[arm64] object Fixups {
     def emit2(instrA: Int, instrB: Int): Unit = {
       emitAt(0, instrA)
       emitAt(1, instrB)
+    }
+
+    def emitAdrpAdd(idx: Int, reg: IRegister.X, target: Symbol, converter: Relocation.Converter): Unit = {
+      emitAt(0, Bits.adrp(reg, 0),
+              ARM64_ADRP_IMM, target, converter)
+      emitAt(1, Bits.addSub(ADD, reg, reg, ShiftedImm12.encode(0)),
+              ARM64_ADD_IMM_LO12, target, converter)
     }
   }
 
@@ -119,7 +129,7 @@ private[arm64] object Fixups {
   }
 
   /** Implementation of `ldr rt, label` assembler instruction. */
-  class LdrLiteral(reg: Register, target: Label) extends FixedSizeFixup(INSTR_SIZE) with Utils {
+  class LdrLiteral(reg: Register, val target: Label) extends FixedSizeFixup(INSTR_SIZE) with SymbolFixup with Utils {
     getBits(0) // check args
 
     protected def getBits(offset: Int) = Bits.ldrLiteral(reg, offset)
@@ -139,8 +149,8 @@ private[arm64] object Fixups {
   }
 
   /** Implementation of getting PC-relative 64-bit address via adrp and add instructions. */
-  class MovAddr(reg: IRegister.X, target: Symbol)
-    extends FixedSizeFixup(INSTR_SIZE * (if (target.isInstanceOf[Label]) 1 else 2)) with Utils {
+  class MovAddr(reg: IRegister.X, val target: Symbol)
+    extends FixedSizeFixup(INSTR_SIZE * (if (target.isInstanceOf[Label]) 1 else 2)) with SymbolFixup with Utils {
 
     require(noSP(reg), "bad arguments for ADR Rd, label")
 
@@ -151,16 +161,13 @@ private[arm64] object Fixups {
         assert(label.segment == segment)
         emit(Bits.adr(reg, label.position - position))
       case _ =>
-        emitAt(0, Bits.adrp(reg, 0),
-                ARM64_ADRP_IMM, target, converter)
-        emitAt(1, Bits.addSub(ADD, reg, reg, ShiftedImm12.encode(0)),
-                ARM64_ADD_IMM_LO12, target, converter)
+        emitAdrpAdd(0, reg, target, converter)
     }
   }
 
   /** Implementation of getting 32-bit offset in segment via two move instructions. */
-  class MovOffs32InMethod(reg: IRegister, target: Label)
-    extends FixedSizeFixup(INSTR_SIZE * 2) with Utils {
+  class MovOffs32InMethod(reg: IRegister, val target: Label)
+    extends FixedSizeFixup(INSTR_SIZE * 2) with SymbolFixup with Utils {
 
     require(noSP(reg), "bad arguments for MOVZ/MOVK Rd, imm16, shift")
 
@@ -187,31 +194,24 @@ private[arm64] object Fixups {
     }
   }
 
-  /** The address of a `slot_table` entry, then a load from it, in three
-    * instructions.
+  /** Loads value from PC-relative 64-bit address.
     *
-    * aarch64 has no indirect call through memory, so the call site builds the
-    * slot address, loads it, and the caller follows with `blr IP1`.
-    *
-    * The load takes the slot offset as an unsigned immediate scaled by 8, which
-    * is a plain field of the instruction word: it needs no relocation, only a
-    * write once the slot is known. It caps the table at 2047 entries. `IP0`/`IP1`
-    * are the intra-procedure-call scratch registers, which is exactly what the
-    * call sequence may clobber.
+    * Address is first moved to scratch reg via adrp and add instructions
+    * and then loaded to reg.
     */
-  class FuhSlot(_target: Symbol)
-    extends com.huawei.excelsior.jet.assembler.fixups.FuhSlot(INSTR_SIZE * 3, _target) with Utils {
+  class LoadTableSlot(signExtend: Boolean, width: Width, reg: IRegister.X, scratch: IRegister.X, val target: TableSlot)
+    extends FixedSizeFixup(INSTR_SIZE * 3) with SymbolFixup with Utils {
 
-    override protected def guts = Fixup.seq(target)
+    override protected def guts = Fixup.seq(target, reg)
 
     override def resolve(converter: Relocation.Converter): Unit = {
-      emitAt(0, Bits.adrp(IP0, 0), ARM64_ADRP_IMM, table, converter)
+      // Get address on scrath register
+      emitAdrpAdd(0, scratch, target.table, converter)
 
-      // TODO: fold the low 12 bits into the load with R_AARCH64_LDST64_ABS_LO12_NC
-      // and drop the `add`, once the relocation exists.
-      emitAt(1, Bits.addSub(ADD, IP0, IP0, ShiftedImm12.encode(0)), ARM64_ADD_IMM_LO12, table, converter)
-
-      emitAt(2, Bits.loadStoreReg(LD, W64, IP1, Arg.M(IP0, slot * 16 + 8)))
+      // Load from scratch register to reg
+      emitAt(2, Bits.loadStoreReg(if (signExtend) LDSX else LD, width, reg,
+        Arg.M(scratch, target.index * target.size + target.offset)
+      ))
     }
   }
 }

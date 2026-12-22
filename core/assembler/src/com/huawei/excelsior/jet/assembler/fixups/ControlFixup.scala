@@ -11,6 +11,7 @@ package com.huawei.excelsior.jet.assembler.fixups
 import com.huawei.excelsior.jet.assembler.Fixup
 import com.huawei.excelsior.jet.assembler.Label
 import com.huawei.excelsior.jet.assembler.Symbol
+import com.huawei.excelsior.jet.assembler.SymbolFixup
 
 /** Base implementation for control transfer fixups.
   *
@@ -28,7 +29,7 @@ import com.huawei.excelsior.jet.assembler.Symbol
   *
   * @author conwor
   */
-abstract class ControlFixup protected(protected val target: Symbol, _isVariable: Boolean, _initialSize: Int) extends Fixup(_isVariable, _initialSize) {
+abstract class ControlFixup protected(val target: Symbol, _isVariable: Boolean, _initialSize: Int) extends Fixup(_isVariable, _initialSize) with SymbolFixup {
   protected val isLocal = target.isInstanceOf[Label]
   assert(!isVariable || isLocal)
 

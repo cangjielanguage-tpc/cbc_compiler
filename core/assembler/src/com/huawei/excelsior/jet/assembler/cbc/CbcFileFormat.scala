@@ -10,9 +10,8 @@ package com.huawei.excelsior.jet.assembler.cbc
 
 import com.huawei.excelsior.common.CodeHelpers.shouldNotCallThis
 import com.huawei.excelsior.jet.assembler.objfile.{AotUnitRefs, TableSymbol}
-import com.huawei.excelsior.jet.assembler.{Segment, Symbol}
+import com.huawei.excelsior.jet.assembler.{Segment, Symbol, SymbolFixup}
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.*
-import com.huawei.excelsior.jet.assembler.fixups.FuhSlot
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileEncoder.Index
 import com.huawei.excelsior.jet.assembler.cbc.CbcFileFormat.TypeEnumKind.NotEnum
 import com.huawei.excelsior.jet.assembler.cbc.isa12.LivenessInfoCollector
@@ -23,6 +22,7 @@ import scala.annotation.targetName
 import scala.collection.immutable.ArraySeq
 import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
+import com.huawei.excelsior.jet.assembler.fixups.Relocation
 
 object CbcFileFormat {
 
@@ -266,7 +266,7 @@ object CbcFileFormat {
       * indices are minted here rather than at parse time: which references
       * exist is only known once the whole file is built. This pass therefore
       * runs between `build()` and the writing of either artifact, assigns
-      * every [[com.huawei.excelsior.jet.assembler.fixups.FuhSlot]] its index as
+      * every [[com.huawei.excelsior.jet.assembler.cbc.FuhTableSlot]] its index as
       * a side effect, and reports the resulting lists to both writers.
       *
       * The numbering is per table, per unit, and is independent of the `.cbc`
@@ -284,9 +284,10 @@ object CbcFileFormat {
       val funcs = mutable.LinkedHashMap.empty[Symbol, Int]
 
       val methods = aotMethods.zipWithIndex.map { (method, defIndex) =>
-        val entries = method.aotCode.get.segment.getFixups.collect { case slot: FuhSlot => slot }.map { slot =>
+        val relocationTargets = method.aotCode.get.segment.getFixups collect { case f: SymbolFixup => f.target }
+        val entries = relocationTargets collect { case slot: FuhTableSlot =>
           val index = funcs.getOrElseUpdate(slot.target, funcs.size)
-          slot.assign(slotTable, index)
+          slot.bind(slotTable, index)
           AotUnitRefs.Entry(slot.target, index)
         }
         AotUnitRefs.MethodRefs(defIndex, method.aotCode.get.segment, entries.distinct.toIndexedSeq)
