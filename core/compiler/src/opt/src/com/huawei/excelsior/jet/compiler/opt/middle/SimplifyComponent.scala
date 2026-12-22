@@ -14,6 +14,7 @@ import com.huawei.excelsior.jet.assembler.AsmType
 import com.huawei.excelsior.jet.assembler.util.Overflows
 import com.huawei.excelsior.jet.compiler.Env.targetArch
 import com.huawei.excelsior.jet.compiler.StatsKind.NoReturn
+import com.huawei.excelsior.jet.compiler.bytecode.ArithOp.{ASR, LSL, LSR}
 import com.huawei.excelsior.jet.compiler.cangjie.CangjieSymLevelMaker
 import com.huawei.excelsior.jet.compiler.cangjie.CangjieSymLevelMaker.{STD_CORE_OPTION_PREFIX, STD_CORE_OPTION_ARRAY_PREFIX}
 import com.huawei.excelsior.jet.compiler.{Env, PreparationKind, PreparationRequired, RTSProc, StatsKind}
@@ -580,6 +581,24 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
     true
   }
 
+  private def simplifyCheckedShift(n: CheckedShift): Boolean = {
+    val width = n.asmType.width.nbits
+    cond(n.count) {
+      case IntegralConst(count) if 0 <= count && count < width =>
+        val offset = IConst(count.toInt)
+        // Ordinary shifts operate on the full IR type. Match the checked shift's narrow input or result.
+        val replacement = (n.op: @unchecked) match {
+          case LSL =>
+            BitFieldExtract(n.tpe, 0, width, signExtension = false, Shift(LSL, n.value, offset))
+          case LSR | ASR =>
+            val value = BitFieldExtract(n.tpe, 0, width, signExtension = (n.op == ASR), n.value)
+            Shift(n.op, value, offset)
+        }
+        strikeOutWithValueUses(n, replacement)
+        true
+    }
+  }
+
   private def optimizeFieldSeq(n: InstanceFieldSeqOperation): Boolean = {
     cond(ReinterpretCast.skip(n.base)) {
       case g: GetFieldSeqRef =>
@@ -878,6 +897,9 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
               case op: CheckedOp if simplifyCheckedOp(op) =>
                 changed()
 
+              case n: CheckedShift if simplifyCheckedShift(n) =>
+                changed()
+
               case op @ IDivRemByConstOp(c) if optimizeDivRemByConst(op, c) =>
                 changed()
 
@@ -1007,6 +1029,9 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
                 changed()
 
               case op: CheckedOp if simplifyCheckedOp(op) =>
+                changed()
+
+              case n: CheckedShift if simplifyCheckedShift(n) =>
                 changed()
 
               case op: InstanceFieldSeqOperation if optimizeFieldSeq(op) =>

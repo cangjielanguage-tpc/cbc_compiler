@@ -265,9 +265,6 @@ compiler/Sema/class/class_inheritance_9.cj
 compiler/ConstEval/localConsts7.cj
 compiler/Sema/const_evaluation/ok_option.cj
 
-# bug 274 (no `ArithmeticException: Overshift`)
-compiler/CodegenCommon/overflow/overshift1.cj
-
 # bug 299 (SIGABRT: extensionData is nullptr resolving std.core:ToString interface MTable)
 API/std/unittest/mock/compiler/createMock/generic.cj
 API/std/unittest/mock/compiler/createMock/mutableStruct.cj

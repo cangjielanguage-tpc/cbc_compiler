@@ -77,6 +77,7 @@ trait ScalesCBC extends Scales { self: Universe =>
 
       case _: Neg | _: Add | _: Sub | _: Mul | _: Pow | _: PowI | _: And | _: Or | _: Xor => instrSize
       case _: Shift => instrSize
+      case _: CheckedShift => instrSize
       case _: MulH | _: UMulH => 0 // TODO: update after real implementation
       case IRem() | URem() => instrSize
       case IDiv() | UDiv() => instrSize
