@@ -1073,6 +1073,9 @@ trait NodeSpells { self: Universe with Nodes =>
     override def canThrow = true
   }
 
+  /** CBC passes the exception kind through IR1 on the ThrowImplicit path. */
+  trait ThrowImplicit extends CanThrow { self: SpinalNode => }
+
 
   /** Marks all spinal node that has no side effects except some check, e.g. NullCheck.
     *

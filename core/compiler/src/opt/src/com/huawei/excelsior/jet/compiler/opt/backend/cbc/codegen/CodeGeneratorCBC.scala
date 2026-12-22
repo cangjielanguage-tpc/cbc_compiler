@@ -99,8 +99,13 @@ trait CodeGeneratorCBC
       livenessCollector.saveStackPtrs(segment, stackPtrsData(node).toSeq.map(normalizeRes))
     }
 
+    private def usesImplicitExceptionDispatch(node: Node): Boolean = node match {
+      case _: ThrowImplicit | WithImplicitCheck(_: ThrowImplicit) => true
+      case _                                                     => false
+    }
+
     private def registerImplicitException(node: Node): Unit = {
-      assert(node.isInstanceOf[CanThrow])
+      assert(usesImplicitExceptionDispatch(node))
       addXSite(node)
       saveGCState(node)
     }
@@ -149,7 +154,6 @@ trait CodeGeneratorCBC
     private def genIDivRemOp(div: IDivRemOp): Unit = {
       ((div, div.l, div.r): @unchecked) match {
         case (IReg(d), IReg(l), IReg(r)) =>
-          addXSite(div)
           val w = widthOf(div)
           (div.isDiv, div.isUnsigned) match {
             case (true,  false) => asm.div(w, d, l, r)
@@ -158,7 +162,6 @@ trait CodeGeneratorCBC
             case (false, true)  => asm.urem(w, d, l, r)
           }
         case (IReg(d), IReg(l), IntegralConst(c)) =>
-          addXSite(div)
           val w = widthOf(div)
           (div.isDiv, div.isUnsigned) match {
             case (true,  false) => asm.divi(w, d, l, c)
@@ -166,6 +169,9 @@ trait CodeGeneratorCBC
             case (true,  true)  => asm.udivi(w, d, l, c)
             case (false, true)  => asm.uremi(w, d, l, c)
           }
+      }
+      if (div.hasImplicitCheck) {
+        registerImplicitException(div)
       }
     }
 
@@ -677,11 +683,12 @@ trait CodeGeneratorCBC
     }
 
     private def genArrLen(arrLen: ArrayLength): Unit = {
-      addXSite(arrLen)
-
       val (IReg(len), IReg(arr)) = (arrLen, arrLen.array)
       arrLen match {
         case _: CangjieArrayLength => asm.lenarr(len, arr)
+      }
+      if (arrLen.hasImplicitCheck) {
+        registerImplicitException(arrLen)
       }
     }
 
@@ -730,6 +737,7 @@ trait CodeGeneratorCBC
           }
       }
       addXSite(newArrFill)
+      saveGCState(newArrFill)
     }
 
     private def genArrayIndexCheck(aic: ArrayIndexCheck): Unit = {
@@ -739,7 +747,7 @@ trait CodeGeneratorCBC
           assert(arrayType.isCangjieArray)
           asm.arrIC(idx, len)
       }
-      addXSite(aic)
+      registerImplicitException(aic)
     }
 
     // TODO: use or remove
@@ -1013,6 +1021,7 @@ trait CodeGeneratorCBC
     override protected def genNullCheckImpl(nullCheck: AbstractNullCheck): Unit = {
       val IReg(obj) = nullCheck.obj
       asm.nullcheck(obj)
+      registerImplicitException(nullCheck)
     }
 
     override protected def beforeCallActions(call: Call): Unit = {

@@ -295,7 +295,7 @@ trait SimpleNodes { self: Universe with Nodes =>
     def apply(typeInfo: Node): Node = proto()(typeInfo)
   }
 
-  class CheckedUnary(proto: CheckedUnary.Proto) extends NodeWithFixedArgs(proto) with SpinalNode with CanThrow with ProducesValue {
+  class CheckedUnary(proto: CheckedUnary.Proto) extends NodeWithFixedArgs(proto) with SpinalNode with ThrowImplicit with ProducesValue {
     def asmType = proto.asmType
     def kind = proto.kind
     def signed = proto.asmType.signed
@@ -315,7 +315,7 @@ trait SimpleNodes { self: Universe with Nodes =>
     def unapply(n: CheckedUnary): Option[Node] = Some(n.arg)
   }
 
-  class CheckedOp(proto: CheckedOp.Proto) extends BinaryOp(proto) with SpinalNode with CanThrow with ProducesValue {
+  class CheckedOp(proto: CheckedOp.Proto) extends BinaryOp(proto) with SpinalNode with ThrowImplicit with ProducesValue {
     def throwProc: RTSProc = null // TODO: remove uses
 
     def width = proto.width
@@ -457,7 +457,7 @@ trait SimpleNodes { self: Universe with Nodes =>
       if (x.hasImplicitCheck) Some(x.implicitCheck) else None
   }
 
-  class DivisorCheck private (proto: DivisorCheck.Proto) extends PureCheck(proto) with ThrowingPureCheck with NotProducesValue {
+  class DivisorCheck private (proto: DivisorCheck.Proto) extends PureCheck(proto) with ThrowImplicit with ThrowingPureCheck with NotProducesValue {
     def divisor = arg(2)
     def divisor_=(n: Node): Unit = updateArg(2, n)
 
@@ -1129,7 +1129,7 @@ trait SimpleNodes { self: Universe with Nodes =>
   }
 
   class CheckedValueConvert(proto: CheckedValueConvert.Proto)
-    extends NodeWithFixedArgs(proto) with SpinalNode with CanThrow with ProducesValue {
+    extends NodeWithFixedArgs(proto) with SpinalNode with ThrowImplicit with ProducesValue {
     def throwProc: RTSProc = null // TODO: remove uses
 
     def fromAsm = proto.fromType

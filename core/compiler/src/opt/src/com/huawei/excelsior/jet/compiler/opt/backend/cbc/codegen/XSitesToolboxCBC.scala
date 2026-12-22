@@ -60,6 +60,8 @@ trait XSitesToolboxCBC extends XSitesToolbox with LocalLivenessAnalyzerCBC { sel
   override def needGCMap(node: Node): Boolean = node match {
     case block: Block => block.reachable // Blocks are required to generate liveness analyzer hints for CBC
     case _: Evacuate | _: CatchCBC => true
+    case x: CanThrow if x.canThrow => true
+    case WithImplicitCheck(x: CanThrow) if x.canThrow => true
     case _ => needXSiteImpl(node) && xSiteKind(node).needGCMap
   }
 
