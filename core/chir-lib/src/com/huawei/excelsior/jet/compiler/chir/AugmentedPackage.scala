@@ -9,7 +9,12 @@ object AugmentedPackage {
     val ids = startingId until (startingId + funcGenerators.length)
     val generatedFuncs = funcGenerators.zip(ids).flatMap((generator, id) => generator.generateFunc(id))
 
-    new AugmentedPackage(pkg, generatedFuncs)
+    val imports = if (IntrinsicsPackage.needOverflowImports(pkg)) {
+      IntrinsicsPackage.overflowImports(pkg, startingId + funcGenerators.length)
+    } else {
+      Seq.empty
+    }
+    new AugmentedPackage(pkg, generatedFuncs ++ imports)
   }
 }
 
