@@ -34,7 +34,7 @@ trait IOComponent extends BinaryIO { self: Universe =>
    * Must be incremented if args/types of existing nodes are changed.
    * Adding of a new node to the end of SupportedProtos list does not require incrementing of the version.
    */
-  val IRFormatVersion = 141
+  val IRFormatVersion = 142
 
   /**
    * Node identifier.
@@ -156,6 +156,7 @@ trait IOComponent extends BinaryIO { self: Universe =>
     TypeSizeGeneric.Proto,
     TypeAlignGeneric.Proto,
     HConst,
+    CheckedShift.Proto,
     // Add new prototypes above this line.
     "dummy last element for ease of rebase"
   )

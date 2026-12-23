@@ -53,6 +53,7 @@ trait XSitesToolbox extends RecordSlotsLiveness { self: Universe with BackEnd wi
         case x: DivisorCheck => x.canThrow
         case x: CheckedUnary => x.canThrow
         case x: CheckedOp => x.canThrow
+        case x: CheckedShift => x.canThrow
         case x: CheckedValueConvert => x.canThrow
         case x: ArrayIndexCheck => x.canThrow
         case x: ArrayStoreCheck => x.canThrow
@@ -88,6 +89,7 @@ trait XSitesToolbox extends RecordSlotsLiveness { self: Universe with BackEnd wi
     case _: DivisorCheck => XSiteKind.CALL
     case _: CheckedUnary => XSiteKind.CALL
     case _: CheckedOp => XSiteKind.CALL
+    case _: CheckedShift => XSiteKind.CALL
     case _: CheckedValueConvert => XSiteKind.CALL
     case _: ArrayIndexCheck => XSiteKind.CALL
     case _: ArrayStoreCheck => XSiteKind.CALL

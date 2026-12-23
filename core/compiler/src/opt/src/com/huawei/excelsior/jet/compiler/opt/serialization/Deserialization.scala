@@ -568,6 +568,9 @@ trait Deserialization extends IOComponent with UCEComponent { self: Universe =>
         case CheckedOp.Proto =>
           CheckedOp(read.tpe(), read.enumeration(CheckedOp.Kind.fromOrdinal), read.asmType(), read.bool())
 
+        case CheckedShift.Proto =>
+          CheckedShift.proto(read.tpe(), read.asmType(), read.arithOp())
+
         case SaturatingOp.Proto =>
           SaturatingOp.proto(read.tpe(), read.enumeration(SaturatingOp.Kind.fromOrdinal), read.asmType())
 
