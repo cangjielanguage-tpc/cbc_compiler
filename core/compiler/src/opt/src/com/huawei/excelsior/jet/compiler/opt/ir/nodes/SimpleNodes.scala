@@ -375,7 +375,7 @@ trait SimpleNodes { self: Universe with Nodes =>
   }
 
   class CheckedShift private(proto: CheckedShift.Proto)
-    extends NodeWithFixedArgs(proto) with SpinalNode with CanThrow with ProducesValue {
+    extends NodeWithFixedArgs(proto) with SpinalNode with ThrowImplicit with ProducesValue {
     def value = arg(2)
     def count = arg(CheckedShift.CountEdge.index)
     def asmType = proto.asmType
