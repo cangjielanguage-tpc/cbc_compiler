@@ -2,18 +2,21 @@ package com.huawei.excelsior.jet.compiler.chir
 
 object AugmentedPackage {
   def apply(pkg: CHIR.Package): AugmentedPackage = {
-    val funcGenerators = CHIRCJEntryGenerator(pkg) +: CHIRFloatExpHelperGenerator.forPackage(pkg)
+    val state = new PackageState(pkg)
+    val funcGenerators = CHIRCJEntryGenerator.forPackage ++
+                         CHIRFloatExpHelperGenerator.forPackage ++
+                         CHIROverflowIntrinsicGenerator.forPackage
 
     val startingId: Int = pkg.values.length + 1
 
     val ids = startingId until (startingId + funcGenerators.length)
-    val generatedFuncs = funcGenerators.zip(ids).flatMap((generator, id) => generator.generateFunc(id))
+    val generatedFuncs = funcGenerators.zip(ids).flatMap((generator, id) => generator.generateFunc(id, state))
 
-    new AugmentedPackage(pkg, generatedFuncs)
+    new AugmentedPackage(pkg, generatedFuncs, state.addedDefs)
   }
 }
 
-class AugmentedPackage(pkg: CHIR.Package, generatedFuncs: Seq[CHIR.Func]) extends CHIR.Package {
+class AugmentedPackage(pkg: CHIR.Package, generatedFuncs: Seq[CHIR.Func], extraDefs: Seq[CHIR.CustomTypeDef]) extends CHIR.Package {
   private val generatedFuncsById = generatedFuncs.map(h => (h.id.toInt, h)).toMap
   private val generatedFuncsByName = generatedFuncs.map(h => (h.name, h)).toMap
 
@@ -24,9 +27,13 @@ class AugmentedPackage(pkg: CHIR.Package, generatedFuncs: Seq[CHIR.Func]) extend
   def getFunc(identifier: String): Option[CHIR.Func] = generatedFuncsByName.get(identifier).orElse(pkg.getFunc(identifier))
 
   // Forwarders
-  def getDef(identifier: String): Option[CHIR.CustomTypeDef] = pkg.getDef(identifier)
+  def getDef(identifier: String): Option[CHIR.CustomTypeDef] = pkg.getDef(identifier).orElse {
+    val name = PackageState.normalizeDefIdentifier(identifier)
+    extraDefs.find(_.identifier == name)
+  }
+
   def name: String = pkg.name
   def packageInitFunc: CHIR.Func = pkg.packageInitFunc
   def packageInitLiteralFunc: CHIR.Func = pkg.packageInitLiteralFunc
-  def typeDefs: Iterator[CHIR.CustomTypeDef] = pkg.typeDefs
+  def typeDefs: Iterator[CHIR.CustomTypeDef] = pkg.typeDefs ++ extraDefs.iterator
 }
