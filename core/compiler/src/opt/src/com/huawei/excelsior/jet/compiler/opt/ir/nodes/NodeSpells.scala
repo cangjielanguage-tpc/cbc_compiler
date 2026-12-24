@@ -1073,6 +1073,9 @@ trait NodeSpells { self: Universe with Nodes =>
     override def canThrow = true
   }
 
+  /** Marks spinal node that may throw implicit exception (e.g. null pointer, div by zero or overflow exception). */
+  trait CanThrowImplicit extends CanThrow { self: SpinalNode => }
+
 
   /** Marks all spinal node that has no side effects except some check, e.g. NullCheck.
     *
