@@ -12,8 +12,7 @@ final class PackageState(val pkg: CHIR.Package) {
   def getFunc(identifier: String): Option[CHIR.Func] = pkg.getFunc(identifier)
 
   def getDef(identifier: String): Option[CHIR.CustomTypeDef] = pkg.getDef(identifier).orElse {
-    val name = if (identifier.startsWith("@")) identifier else "@" + identifier
-    synthesizedDefs.get(name)
+    synthesizedDefs.get(PackageState.normalizeDefIdentifier(identifier))
   }
 
   def addedDefs: Seq[CHIR.CustomTypeDef] = synthesizedDefs.values.toVector
@@ -49,6 +48,10 @@ final class PackageState(val pkg: CHIR.Package) {
 object PackageState {
   private val objectIdentifier = "@_CNat6ObjectE"
   private val optionIdentifier = "@_CNat6OptionIG_E"
+
+  def normalizeDefIdentifier(identifier: String): String = {
+    if (identifier.startsWith("@")) identifier else "@" + identifier
+  }
 
   def noInitFunc(packageName: String): CHIR.Func = {
     new FakeFunc(

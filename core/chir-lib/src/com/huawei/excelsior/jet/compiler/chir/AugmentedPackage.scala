@@ -28,7 +28,7 @@ class AugmentedPackage(pkg: CHIR.Package, generatedFuncs: Seq[CHIR.Func], extraD
 
   // Forwarders
   def getDef(identifier: String): Option[CHIR.CustomTypeDef] = pkg.getDef(identifier).orElse {
-    val name = if (identifier.startsWith("@")) identifier else "@" + identifier
+    val name = PackageState.normalizeDefIdentifier(identifier)
     extraDefs.find(_.identifier == name)
   }
 
