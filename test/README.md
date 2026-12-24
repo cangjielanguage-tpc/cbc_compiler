@@ -9,7 +9,7 @@ sources live under `standalone/`):
 - `asm` (CBC assembly via `cbc-asm`);
 - `hotfix` (cj sources rebuilt as hotfix patches, `default` + `O2` modes);
 - `cjcbc` (cj sources compiled with `+CbcOnly`, separately from the std packages; runs with
-  `launcher --cbc-only --cbc-path <toolchain>/tools/lib/std-packages <test>.cbc`
+  `launcher --cbc-only --cbc-path <toolchain>/tools/lib:<toolchain>/tools/lib/std-packages <test>.cbc`
   to load precompiled std CBCs instead of the AOT std library and use CBC builtins).
 
 The launcher locates `libstdFFI`, the native std helpers, through its runtime

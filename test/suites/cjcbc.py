@@ -4,7 +4,7 @@ import shlex
 from pathlib import Path
 
 from .cj import CjTestSuite, mode_flags
-from runner_lib import run_cjc, run_in_toolchain
+from runner_lib import DYLIB_EXT, PRELOAD_VAR, run_cjc, run_in_toolchain
 
 
 class CjCbcStdTestSuite(CjTestSuite):
@@ -34,7 +34,20 @@ class CjCbcStdTestSuite(CjTestSuite):
         toolchain_lib = Path(os.environ["TOOLCHAIN"]) / "tools/lib"
         std_cbc_dir = toolchain_lib / "std-packages"
         # Launcher options must precede the target; later arguments go to main.
-        return f'launcher --cbc-only --cbc-path "{toolchain_lib}:{std_cbc_dir}" "{wdir}/{name}.cbc"'
+        cmd = shlex.join(["launcher", "--cbc-only", "--cbc-path", f"{toolchain_lib}:{std_cbc_dir}",
+                          str(wdir / f"{name}.cbc")])
+
+        # CBC-only skips -foreignlibs. Load C companions and register generated
+        # callbacks before the launcher resolves symbols
+        stems = {source.stem for source in wdir.glob("*.c")}
+        stems.add(f"{name}.wrappers")
+        libs = [f"./lib{stem}{DYLIB_EXT}" for stem in sorted(stems)]
+        preload = [lib for lib in libs if (wdir / lib).is_file()]
+        if not preload:
+            return cmd
+        if inherited := os.environ.get(PRELOAD_VAR):
+            preload.append(inherited)
+        return f"{PRELOAD_VAR}={shlex.quote(':'.join(preload))} {cmd}"
 
     async def _link(self, wdir: Path, name: str, mode: str, log_io: io.StringIO,
                     aot_inputs: list[str], native_names: list[str], int_chir_files: list[str]) -> int:
