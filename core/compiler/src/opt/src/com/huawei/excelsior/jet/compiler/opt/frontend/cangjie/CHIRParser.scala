@@ -1018,7 +1018,9 @@ trait CHIRParser
                   val addr = GetFieldSeqRef(maybeDerivedPtrBase(mem), mem, fields*)
                   copy(lastField.fieldType, addr, arg)
                 } else {
-                  StoreFieldSeq(maybeDerivedPtrBase(mem), mem, arg, fields*)
+                  val ValueSig(valueType) = e.value
+                  val value = unwrapAtomicPayload(valueType, lastField.fieldType, arg)
+                  StoreFieldSeq(maybeDerivedPtrBase(mem), mem, value, fields*)
                 }
               case Some(sf) =>
                 if (!lastField.fieldType.isVariableSizeType && needsCopy(lastField.fieldType)) {
@@ -1805,7 +1807,8 @@ trait CHIRParser
               case Seq(obj, _) => state(obj)
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Load(field)(obj)
+            val valueType = declaredAtomicValueType(e)
+            state(e) = wrapAtomicToGenericCarrier(valueType, field.fieldType, AtomicOps.Load(field)(obj))
 
           case CHIR.Intrinsic.Kind.AtomicStore =>
             val args = e.args
@@ -1814,7 +1817,8 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            AtomicOps.Store(field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, value))
+            val payload = unwrapAtomicPayload(declaredAtomicValueType(e), field.fieldType, value)
+            AtomicOps.Store(field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, payload))
 
           case CHIR.Intrinsic.Kind.AtomicCAS =>
             val args = e.args
@@ -1832,7 +1836,10 @@ trait CHIRParser
               case Seq(obj, value, _) => (state(obj), state(value))
             }
             val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.swap(field)(obj, value)
+            val valueType = declaredAtomicValueType(e)
+            val payload = unwrapAtomicPayload(valueType, field.fieldType, value)
+            val previous = AtomicOps.Simple.swap(field)(obj, payload)
+            state(e) = wrapAtomicToGenericCarrier(valueType, field.fieldType, previous)
 
           case CHIR.Intrinsic.Kind.AtomicFetchAdd =>
             val args = e.args
@@ -2495,8 +2502,9 @@ trait CHIRParser
                 }
               } else {
                 mem match {
-                  case GetFieldSeqRef(fields, _, base) =>
-                    StoreFieldSeq(maybeDerivedPtrBase(mem), base, value, fields*)
+                  case mem @ GetFieldSeqRef(fields, _, base) =>
+                    val payload = unwrapAtomicPayload(sig, mem.resType, value)
+                    StoreFieldSeq(maybeDerivedPtrBase(mem), base, payload, fields*)
                   case GetStaticFieldSeqRef(fields) =>
                     StoreStaticFieldSeq(DerivedPtr.Global(), value, fields*)
                   case mem =>
@@ -3145,6 +3153,36 @@ trait CHIRParser
       val baseIdx = hostClass.getSuperClasses.map(_.getDeclaredFields.size).sum
       hostClass.getDeclaredFields.toSeq map { f =>
         CangjieFieldReference(baseIdx + f.getFieldIndex, f, host, f.getType.instantiate(genericParams(host), Seq.empty))
+      }
+    }
+
+    private def declaredAtomicValueType(e: CHIR.Intrinsic): SignatureType = {
+      val Seq(_, valueType) = e.instantiatedTypeArgs
+      resolver.typeSig(valueType)
+    }
+
+    private def erasedAtomicOption(valueType: SignatureType, fieldType: SignatureType): Option[SignatureType.OptionLikeEnum] = {
+      (valueType, fieldType) match {
+        case (v: SignatureType.OptionLikeEnum, f: SignatureType.OptionLikeEnum)
+            if v.someType.isTypeVariable && f.isNullableOption => Some(v)
+        case _ => None
+      }
+    }
+
+    /** See `CHIRBuilder.fillAtomicOptionReferenceFields`.
+      * A record destination keeps the carrier representation, no unwrap. */
+    private def unwrapAtomicPayload(valueType: SignatureType, fieldType: SignatureType, value: Node): Node = {
+      erasedAtomicOption(valueType, fieldType) match {
+        case Some(t) => OptionPayloadGeneric(t)(loadTypeInfo(t.someType), loadTypeInfo(t), value)
+        case None    => value
+      }
+    }
+
+    /** See `CHIRBuilder.fillAtomicOptionReferenceFields` */
+    private def wrapAtomicToGenericCarrier(valueType: SignatureType, fieldType: SignatureType, payload: Node): Node = {
+      erasedAtomicOption(valueType, fieldType) match {
+        case Some(t) => NewSomeOptionGeneric(t)(loadTypeInfo(t.someType), loadTypeInfo(t), payload)
+        case None    => payload
       }
     }
 

@@ -148,6 +148,15 @@ object CHIRBuilder {
       * which is also required for correct implementation of atomic operations defined in it.
       *
       * So we have to explicitly erase Option<T> to Option<Object> for it single field here.
+      *
+      * For generic `swap/load/store` we also have to do wrap/unwrap to ensure
+      * that payload is stored into memory, not generic carrier:
+      * {{{
+      *   // before: atomic.store val, [this, fieldId(AtomicOptionReference<T>.value : Option<T>)]
+      *   // after:  atomic.store val, [this, fieldId(AtomicOptionReference<Object>.value : Option<Object>)]
+      * }}}
+      *    - unwrap carrier (generic carrier -> Object payload, `CHIRParser.unwrapAtomicPayload`)
+      *    - materialize carrier (Object payload -> generic carrier, `CHIRParser.wrapAtomicToGenericCarrier`)
       */
     def fillAtomicOptionReferenceFields(symType: SymClassType, d: CHIR.CustomTypeDef): Unit = {
       assert(d.staticVars.isEmpty)
