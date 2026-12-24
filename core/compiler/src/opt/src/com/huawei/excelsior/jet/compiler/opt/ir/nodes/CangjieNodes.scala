@@ -436,31 +436,27 @@ trait CangjieNodes { self: Universe =>
     }
   }
 
-  class LoadTypeInfo private(proto: LoadTypeInfo.Proto)
-    extends FloatingNodeWithFixedArgs(proto) with CompositeNode with ControlledNode {
-    def target: SignatureType = proto.target
+  class LoadTypeInfo private(val target: SignatureType)
+    extends CachedLeafNode[LoadTypeInfo](AddrType) with FloatingNode {
+    assert(!target.containsTypeVariables, target)
+
+    def cacheKey = target
   }
 
   object LoadTypeInfo {
-    case class Proto private[LoadTypeInfo](target: SignatureType)
-      extends FixedArgs[LoadTypeInfo](ControlType)(AddrType) with PrototypeStrictNodeClass[LoadTypeInfo, LoadTypeInfo] {
-      assert(!target.containsTypeVariables, target)
-      def newInstance() = new LoadTypeInfo(this)
-    }
-
     def apply(x: SignatureType) = proto(x)()
 
-    def proto(x: SignatureType) = Prototype.intern(Proto(x))
+    def proto(x: SignatureType) = Prototype.intern(new LoadTypeInfo(x))
   }
 
   class LoadTypeInfoGeneric private(proto: LoadTypeInfoGeneric.Proto)
-    extends FloatingNodeWithFixedArgs(proto) with CompositeNode with ControlledNode {
+    extends FloatingNodeWithFixedArgs(proto) {
     def target: SignatureType = proto.target
   }
 
   object LoadTypeInfoGeneric {
     case class Proto private[LoadTypeInfoGeneric](target: SignatureType)
-      extends FixedArgs[LoadTypeInfoGeneric](ControlType +: Seq.fill(typeParamsCount(target))(AddrType): _*)(AddrType)
+      extends FixedArgs[LoadTypeInfoGeneric](Seq.fill(typeParamsCount(target))(AddrType)*)(AddrType)
         with PrototypeStrictNodeClass[LoadTypeInfoGeneric, LoadTypeInfoGeneric] {
       assert(target.containsTypeVariables, target)
       assert(typeParamsCount(target) <= 6, target)
@@ -483,14 +479,14 @@ trait CangjieNodes { self: Universe =>
   }
 
   class GenericTypeArg private(proto: GenericTypeArg.Proto)
-    extends FloatingNodeWithFixedArgs(proto) with CompositeNode with ControlledNode {
+    extends FloatingNodeWithFixedArgs(proto) {
     def idx: Int = proto.idx
-    def typeInfo = arg(1)
+    def typeInfo = arg(0)
   }
 
   object GenericTypeArg {
     case class Proto private[GenericTypeArg](idx: Int)
-      extends FixedArgs[GenericTypeArg](ControlType, AddrType)(AddrType) with PrototypeStrictNodeClass[GenericTypeArg, GenericTypeArg] {
+      extends FixedArgs[GenericTypeArg](AddrType)(AddrType) with PrototypeStrictNodeClass[GenericTypeArg, GenericTypeArg] {
       assert(idx >= 0)
       def newInstance() = new GenericTypeArg(this)
     }

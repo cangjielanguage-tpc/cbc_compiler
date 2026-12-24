@@ -143,8 +143,8 @@ trait NodesDescriptionCBC extends NodesDescription { self: Universe with BackEnd
 
   private lazy val loadTypeInfoGenericForm: NodeForm = new NodeForm {
     override protected def argumentRegisters(e: Edge): ResourceSet = {
-      // 0th argument is inCtrl, so the rest of arguments are mapped to IR one-to-one
-      setOf(IR.fromOrdinal(e.targetArgIndex))
+      // TypeInfo arguments start at IR1.
+      setOf(IR.fromOrdinal(e.targetArgIndex + 1))
     }
   }
 

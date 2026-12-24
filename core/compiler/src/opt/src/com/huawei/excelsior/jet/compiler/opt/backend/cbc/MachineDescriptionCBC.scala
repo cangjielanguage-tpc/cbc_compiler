@@ -241,7 +241,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
 
   override def noCodeShouldBeGenerated(node: Node): Boolean = node match {
     case _: MemBarrier => true // FIXME JET-14017: decide how to generate mem-barriers
-    case _: EndLocalUnmovable => false
+    case _: EndLocalUnmovable | _: SaveCallRefTypeInfo => false
     case _ => super.noCodeShouldBeGenerated(node)
   }
 
