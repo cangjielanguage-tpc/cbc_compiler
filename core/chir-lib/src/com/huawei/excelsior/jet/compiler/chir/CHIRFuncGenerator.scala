@@ -20,5 +20,5 @@ object AOTDefs {
 }
 
 trait CHIRFuncGenerator {
-  def generateFunc(id: Int): Option[CHIR.Func]
+  def generateFunc(id: Int, state: PackageState): Option[CHIR.Func]
 }

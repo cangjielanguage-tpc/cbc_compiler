@@ -6,15 +6,21 @@ import com.huawei.excelsior.jet.compiler.chir.dsl.CHIRDSL
 
 object CHIRCJEntryGenerator {
   val cjEntryName = "cj_entry"
+
+  def forPackage: Seq[CHIRFuncGenerator] = Seq(new CHIRCJEntryGenerator)
 }
 
-class CHIRCJEntryGenerator(_pkg: CHIR.Package) extends CHIRFuncGenerator {
-  implicit val pkg: CHIR.Package = _pkg
+class CHIRCJEntryGenerator extends CHIRFuncGenerator {
   private val Bool = CHIR.BuiltinType.Boolean
   private val Unit = CHIR.BuiltinType.Unit
   private val Int64 = CHIR.BuiltinType.Int64
 
-  def generateFunc(_id: Int): Option[Func] = pkg.getFunc("user.main").map(userMain =>
+  def generateFunc(id: Int, state: PackageState): Option[Func] = {
+    state.getFunc("user.main").map(newEntryFunc(id, state.pkg, _))
+  }
+
+  private def newEntryFunc(_id: Int, pkg: CHIR.Package, userMain: Func): Func = {
+    given CHIR.Package = pkg
     new CHIR.Func {
       def genericDeclaration: Option[CHIR.Func] = None
 
@@ -156,5 +162,5 @@ class CHIRCJEntryGenerator(_pkg: CHIR.Package) extends CHIRFuncGenerator {
 
       def isCFFIWrapper: Boolean = false
     }
-  )
+  }
 }
