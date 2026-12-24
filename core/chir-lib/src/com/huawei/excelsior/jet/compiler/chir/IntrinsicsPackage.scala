@@ -146,19 +146,16 @@ object IntrinsicsPackage {
     )
   }
 
-  private[chir] def needOverflowImports(pkg: CHIR.Package): Boolean = {
-    // std.overflow uses saturating/overflowing intrinsics and compiler inserts DirectCall to
-    // functions from cbcengine-helper.cbc to properly implement them. Need to manually extend
-    // imports so all declarations are found at load time of std.overflow.cbc
-    pkg.name == "std.overflow"
-  }
-
-  private[chir] def overflowImports(pkg: CHIR.Package, firstId: Int): Seq[CHIR.Func] = {
+  private[chir] def overflowImports(pkg: CHIR.Package, firstId: Int): (Seq[CHIR.Func], Seq[CHIR.CustomTypeDef]) = {
     import CHIR.BuiltinType.{Int64, UInt64}
 
-    val optionIdentifier = "_CNat6OptionIG_E"
-    val optionDef = pkg.getDef(optionIdentifier) match {
-      case Some(d: CHIR.EnumDef) => d
+    val optionIdentifier = FakeOption.identifier
+    val (optionDef, fakeDefs) = pkg.getDef(optionIdentifier) match {
+      case Some(d: CHIR.EnumDef) => (d, Seq.empty)
+      case None =>
+        val obj = FakeOption.FakeObject
+        val objectImport = Option.when(pkg.getDef(obj.identifier).isEmpty)(obj)
+        (FakeOption, objectImport.toSeq :+ FakeOption)
       case _ => shouldNotReachHere(s"expected ${pkg.name} to declare the imported Option enum $optionIdentifier")
     }
 
@@ -183,7 +180,8 @@ object IntrinsicsPackage {
       ("checkedInc", 1), ("checkedDec", 1), ("checkedNeg", 1),
     )
     val genericImports = genericOps.zipWithIndex.map { case ((name, arity), i) => importedGeneric(name, firstId + i, arity) }
-    genericImports :+ importedHelper("checkedPow", "Hlm", firstId + genericOps.size, Seq(Int64, UInt64), optionOf(Int64))
+    val allImports = genericImports :+ importedHelper("checkedPow", "Hlm", firstId + genericOps.size, Seq(Int64, UInt64), optionOf(Int64))
+    (allImports, fakeDefs)
   }
 
   private val initFunc: CHIR.Func = new FakeFunc(
