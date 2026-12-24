@@ -71,7 +71,7 @@ trait ObjectOperationNodes { self: Universe with Nodes =>
   }
 
   class NullCheck private (proto: NullCheck.Proto) extends AbstractNullCheck(proto)
-    with ThrowingPureCheck with TypeFilterNode with NotProducesValue {
+    with CanThrowImplicit with ThrowingPureCheck with TypeFilterNode with NotProducesValue {
 
     protected def objArgIdx: Int = 2
 
@@ -1466,7 +1466,7 @@ trait ObjectOperationNodes { self: Universe with Nodes =>
   }
 
   class ArrayIndexCheck private (proto: ArrayIndexCheck.Proto) extends PureCheck(proto) with TypedArrayOperation
-    with ThrowingPureCheck with CompositeNode with TypeFilterNode with ValueRangeFilter with NotProducesValue {
+    with CanThrowImplicit with ThrowingPureCheck with CompositeNode with TypeFilterNode with ValueRangeFilter with NotProducesValue {
     def array = arg(ArrayIndexCheck.ArrayEdge.index)
     def idx = arg(3)
     def length = arg(4)
