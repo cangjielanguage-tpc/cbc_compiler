@@ -9,11 +9,15 @@ sources live under `standalone/`):
 - `asm` (CBC assembly via `cbc-asm`);
 - `hotfix` (cj sources rebuilt as hotfix patches, `default` + `O2` modes);
 - `cjcbc` (cj sources compiled with `+CbcOnly`, separately from the std packages; runs with
-  `launcher --cbc-only --cbc-path <toolchain>/tools/lib/std-packages <test>.cbc`
+  `launcher --cbc-only --cbc-path <toolchain>/tools/lib:<toolchain>/tools/lib/std-packages <test>.cbc`
   to load precompiled std CBCs instead of the AOT std library and use CBC builtins).
 
 The launcher locates `libstdFFI`, the native std helpers, through its runtime
-search path for `<toolchain>/lib`.
+search path for `<toolchain>/lib`. In CBC-only mode the engine skips the
+`-foreignlibs` list. For each `cjcbc` launcher invocation the runner preloads
+the test's C companions and any generated callback wrapper library using
+`LD_PRELOAD` (`DYLD_INSERT_LIBRARIES` on macOS). This makes C symbols visible
+to the launcher and runs the wrapper constructors that register callbacks.
 
 Launcher options must precede the target CBC file; arguments after it are
 passed to the test program.
