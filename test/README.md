@@ -13,11 +13,7 @@ sources live under `standalone/`):
   to load precompiled std CBCs instead of the AOT std library and use CBC builtins).
 
 The launcher locates `libstdFFI`, the native std helpers, through its runtime
-search path for `<toolchain>/lib`. In CBC-only mode the engine skips the
-`-foreignlibs` list. For each `cjcbc` launcher invocation the runner preloads
-the test's C companions and any generated callback wrapper library using
-`LD_PRELOAD` (`DYLD_INSERT_LIBRARIES` on macOS). This makes C symbols visible
-to the launcher and runs the wrapper constructors that register callbacks.
+search path for `<toolchain>/lib`.
 
 Launcher options must precede the target CBC file; arguments after it are
 passed to the test program.
