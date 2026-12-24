@@ -8,7 +8,7 @@
 
 package com.huawei.excelsior.jet.compiler.chir
 
-import com.huawei.excelsior.common.CodeHelpers.{shouldNotCallThis, shouldNotReachHere}
+import com.huawei.excelsior.common.CodeHelpers.shouldNotCallThis
 import com.huawei.excelsior.jet.compiler.chir.dsl.CHIRDSL
 
 /** Fake CHIR package with intrinsics.
@@ -19,13 +19,11 @@ import com.huawei.excelsior.jet.compiler.chir.dsl.CHIRDSL
  * AOT and to cbc.
  */
 private final class IntrinsicsPackage extends CHIR.Package {
-  import IntrinsicsPackage.importedHelper
+  import CbCEngineHelperLib.importedHelper
 
-  private class CHIRThrowFuncGenerator(_pkg: CHIR.Package, _name: String, _delegateTo: CHIR.Func) extends CHIRFuncGenerator {
-    implicit val pkg: CHIR.Package = _pkg
-
-    def generateFunc(_id: Int): Option[CHIR.Func] = {
-      Option(new CHIR.Func {
+  private class CHIRThrowFuncGenerator(_name: String, _delegateTo: CHIR.Func) extends CHIRFuncGenerator {
+    def generateFunc(_id: Int, state: PackageState): Option[CHIR.Func] = {
+      Some(new CHIR.Func {
         def genericDeclaration: Option[CHIR.Func] = None
 
         def tpe: CHIR.FuncType = new CHIR.FuncType {
@@ -56,7 +54,7 @@ private final class IntrinsicsPackage extends CHIR.Package {
 
         def sourceFile: Option[String] = Option.empty
 
-        def body: Option[CHIR.BlockGroup] = Option(CHIRDSL.genBlockGroup(_pkg) { gen =>
+        def body: Option[CHIR.BlockGroup] = Option(CHIRDSL.genBlockGroup(state.pkg) { gen =>
           gen.startBlock(gen.entryBlock)
           gen.local(CHIR.BuiltinType.Nothing, gen.applyStatic(_delegateTo))
           gen.local(CHIR.BuiltinType.Void, gen.exit())
@@ -87,10 +85,13 @@ private final class IntrinsicsPackage extends CHIR.Package {
 
   private val importedFuncs: Seq[CHIR.Func] = Seq(throwSymbolResolutionError, throwAbstractMethodCallError)
 
-  private lazy val generatedFuncs: Seq[CHIR.Func] = Seq(
-    CHIRThrowFuncGenerator(this, "throwSymbolResolutionError", throwSymbolResolutionError).generateFunc(1).get,
-    CHIRThrowFuncGenerator(this, "throwAbstractMethodCallError", throwAbstractMethodCallError).generateFunc(2).get,
-  )
+  private lazy val generatedFuncs: Seq[CHIR.Func] = {
+    val state = new PackageState(this)
+    Seq(
+      CHIRThrowFuncGenerator("throwSymbolResolutionError", throwSymbolResolutionError).generateFunc(1, state).get,
+      CHIRThrowFuncGenerator("throwAbstractMethodCallError", throwAbstractMethodCallError).generateFunc(2, state).get,
+    )
+  }
 
   private val allFuncs: Seq[CHIR.Func] = generatedFuncs ++ importedFuncs
 
@@ -117,107 +118,5 @@ object IntrinsicsPackage {
 
   val intrinsicsSourceName = intrinsicsPackageName + ".chir"
 
-  private val helperPackageName = "cangjie.runtime.cbcengine.helper"
-
-  private def helperIdentifier(name: String, suffix: String): String = {
-    s"@_CN${helperPackageName.length}$helperPackageName${name.length}$name$suffix"
-  }
-
-  private def importedHelper(name: String, suffix: String, id: Long, params: Seq[CHIR.Type], result: CHIR.Type,
-                             typeParams: Seq[CHIR.GenericType] = Seq.empty): CHIR.Func = {
-    val attributes = Seq(CHIR.Attribute.Public, CHIR.Attribute.Imported)
-    new FakeFunc(
-      identifier = helperIdentifier(name, suffix),
-      srcCodeIdentifier = name,
-      packageName = helperPackageName,
-      tpe = new CHIR.FuncType {
-        def paramTypes: Seq[CHIR.Type] = params
-        def paramTypesWithoutReceiver: Seq[CHIR.Type] = params
-        def receiverType: CHIR.Type = shouldNotCallThis("receiver type is not expected for an engine helper")
-        def returnType: CHIR.Type = result
-        def isC: Boolean = false
-        def hasVarArg: Boolean = false
-      },
-      kind = CHIR.Func.Kind.Default,
-      attributes = if (typeParams.isEmpty) attributes else attributes :+ CHIR.Attribute.Generic,
-      declaringDef = None,
-      id = id,
-      genericTypeParams = typeParams
-    )
-  }
-
-  private[chir] def overflowImports(pkg: CHIR.Package, firstId: Int): (Seq[CHIR.Func], Seq[CHIR.CustomTypeDef]) = {
-    import CHIR.BuiltinType.{Int64, UInt64}
-
-    val optionIdentifier = FakeOption.identifier
-    val (optionDef, fakeDefs) = pkg.getDef(optionIdentifier) match {
-      case Some(d: CHIR.EnumDef) => (d, Seq.empty)
-      case None =>
-        val obj = FakeOption.FakeObject
-        val objectImport = Option.when(pkg.getDef(obj.identifier).isEmpty)(obj)
-        (FakeOption, objectImport.toSeq :+ FakeOption)
-      case _ => shouldNotReachHere(s"expected ${pkg.name} to declare the imported Option enum $optionIdentifier")
-    }
-
-    def optionOf(element: CHIR.Type): CHIR.EnumType = {
-      new CHIR.EnumType {
-        def typeDef: CHIR.EnumDef = optionDef
-        def genericTypeParams: Seq[CHIR.Type] = Seq(element)
-      }
-    }
-
-    def importedGeneric(name: String, id: Long, arity: Int): CHIR.Func = {
-      val suffix = "IG_H" + "G_" * arity
-      val typeParam = new CHIR.GenericType {
-        def identifier: String = helperIdentifier(name, suffix).stripPrefix("@") + "E1TE"
-        def upperBounds: Seq[CHIR.Type] = Seq.empty
-      }
-      importedHelper(name, suffix, id, Seq.fill(arity)(typeParam), optionOf(typeParam), Seq(typeParam))
-    }
-
-    val genericOps = Seq(
-      ("checkedAdd", 2), ("checkedSub", 2), ("checkedMul", 2), ("checkedDiv", 2), ("checkedMod", 2),
-      ("checkedInc", 1), ("checkedDec", 1), ("checkedNeg", 1),
-    )
-    val genericImports = genericOps.zipWithIndex.map { case ((name, arity), i) => importedGeneric(name, firstId + i, arity) }
-    val allImports = genericImports :+ importedHelper("checkedPow", "Hlm", firstId + genericOps.size, Seq(Int64, UInt64), optionOf(Int64))
-    (allImports, fakeDefs)
-  }
-
-  private val initFunc: CHIR.Func = new FakeFunc(
-    identifier = "",
-    srcCodeIdentifier = "",
-    packageName = intrinsicsPackageName,
-    tpe = new CHIR.FuncType {
-      def paramTypes: Seq[CHIR.Type] = shouldNotCallThis("no init function")
-      def paramTypesWithoutReceiver: Seq[CHIR.Type] = shouldNotCallThis("no init function")
-      def receiverType: CHIR.Type = shouldNotCallThis("no init function")
-      def returnType: CHIR.Type = shouldNotCallThis("no init function")
-      def isC: Boolean = shouldNotCallThis("no init function")
-      def hasVarArg: Boolean = shouldNotCallThis("no init function")
-    },
-    kind = CHIR.Func.Kind.Default,
-    attributes = Seq.empty,
-    declaringDef = None
-  )
-}
-
-private final class FakeFunc(
-  val identifier: String,
-  val srcCodeIdentifier: String,
-  val packageName: String,
-  val tpe: CHIR.FuncType,
-  val kind: CHIR.Func.Kind,
-  val attributes: Seq[CHIR.Attribute],
-  val declaringDef: Option[CHIR.CustomTypeDef],
-  val id: Long = 1L,
-  val genericTypeParams: Seq[CHIR.GenericType] = Seq.empty
-) extends CHIR.Func {
-  def genericDeclaration: Option[CHIR.Func] = None
-  def body: Option[CHIR.BlockGroup] = None
-  def params: Seq[CHIR.Parameter] = Seq.empty
-  def retVal: Option[CHIR.LocalVar] = None
-  def sourceFile: Option[String] = None
-  def annotations: Seq[CHIR.Annotation] = Seq.empty
-  def isCFFIWrapper: Boolean = false
+  private val initFunc: CHIR.Func = PackageState.noInitFunc(intrinsicsPackageName)
 }

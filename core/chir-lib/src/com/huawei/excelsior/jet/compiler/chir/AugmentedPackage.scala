@@ -2,19 +2,17 @@ package com.huawei.excelsior.jet.compiler.chir
 
 object AugmentedPackage {
   def apply(pkg: CHIR.Package): AugmentedPackage = {
-    val funcGenerators = CHIRCJEntryGenerator(pkg) +: CHIRFloatExpHelperGenerator.forPackage(pkg)
+    val state = new PackageState(pkg)
+    val funcGenerators = CHIRCJEntryGenerator.forPackage ++
+                         CHIRFloatExpHelperGenerator.forPackage ++
+                         CHIROverflowIntrinsicGenerator.forPackage
 
     val startingId: Int = pkg.values.length + 1
 
     val ids = startingId until (startingId + funcGenerators.length)
-    val generatedFuncs = funcGenerators.zip(ids).flatMap((generator, id) => generator.generateFunc(id))
+    val generatedFuncs = funcGenerators.zip(ids).flatMap((generator, id) => generator.generateFunc(id, state))
 
-    // std.overflow uses saturating/overflowing intrinsics and compiler inserts DirectCall to
-    // functions from cbcengine-helper.cbc to properly implement them. Need to manually extend
-    // imports so all declarations are found at load time.
-    // We extend imports of every pakckage (not only std.overflow.cbc) as defensive mechanism against cjc-level inline
-    val (imports, importedDefs) = IntrinsicsPackage.overflowImports(pkg, startingId + funcGenerators.length)
-    new AugmentedPackage(pkg, generatedFuncs ++ imports, importedDefs)
+    new AugmentedPackage(pkg, generatedFuncs, state.addedDefs)
   }
 }
 

@@ -15,17 +15,17 @@ object CHIRFloatExpHelperGenerator {
   val float64PowerName = "CJ_CORE_CPow"
   val float64PowerInt64Name = "CJ_CORE_FastPowerDoubleInt64"
 
-  def forPackage(pkg: CHIR.Package): Seq[CHIRFuncGenerator] = {
+  def forPackage: Seq[CHIRFuncGenerator] = {
     Seq(
-      new CHIRFloatExpHelperGenerator(pkg, float64PowerName, Float64),
-      new CHIRFloatExpHelperGenerator(pkg, float64PowerInt64Name, Int64)
+      new CHIRFloatExpHelperGenerator(float64PowerName, Float64),
+      new CHIRFloatExpHelperGenerator(float64PowerInt64Name, Int64)
     )
   }
 }
 
-private class CHIRFloatExpHelperGenerator(pkg: CHIR.Package, helperName: String, exponentType: CHIR.Type)
+private class CHIRFloatExpHelperGenerator(helperName: String, exponentType: CHIR.Type)
   extends CHIRFuncGenerator {
-  def generateFunc(funcId: Int): Option[CHIR.Func] = {
+  def generateFunc(funcId: Int, state: PackageState): Option[CHIR.Func] = {
     Some(new CHIR.Func {
       val tpe: CHIR.FuncType = new CHIR.FuncType {
         def paramTypes: Seq[CHIR.Type] = Seq(Float64, exponentType)
@@ -39,7 +39,7 @@ private class CHIRFloatExpHelperGenerator(pkg: CHIR.Package, helperName: String,
       def id: Long = funcId.toLong
       def identifier: String = helperName
       def srcCodeIdentifier: String = helperName
-      def packageName: String = pkg.name
+      def packageName: String = state.pkg.name
       def kind: CHIR.Func.Kind = CHIR.Func.Kind.Default
       def attributes: Seq[CHIR.Attribute] = Seq(CHIR.Attribute.Foreign, CHIR.Attribute.Imported)
       def declaringDef: Option[CHIR.CustomTypeDef] = None
