@@ -217,7 +217,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       }
 
     // Implicit check without result need to reserve IR1 for the exception kind.
-    case _: (ThrowImplicit & NotProducesValue) | WithImplicitCheck(_: ThrowImplicit) =>
+    case _: (CanThrowImplicit & NotProducesValue) | WithImplicitCheck(_: CanThrowImplicit) =>
       file match {
         case IREG => ir1Set
         case FREG => emptySet
@@ -317,7 +317,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
     case _: (New | BitcodeDeferred.New | NewArray | NewArrayGeneric | BitcodeDeferred.NewArray | Evacuate | UniversalGeneric.CopyResultVST | SpawnClosure | NewGeneric) => ir1Set
 
     // Implicit exception dispatch uses IR1 to pass the exception kind.
-    case _: (ThrowImplicit & ProducesValue) => ir1Set
+    case _: (CanThrowImplicit & ProducesValue) => ir1Set
 
     case _ => super.resultResourcesSetImpl(node)
   }

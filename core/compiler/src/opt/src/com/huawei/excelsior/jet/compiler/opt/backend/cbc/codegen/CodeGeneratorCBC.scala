@@ -100,8 +100,8 @@ trait CodeGeneratorCBC
     }
 
     private def usesImplicitExceptionDispatch(node: Node): Boolean = node match {
-      case _: ThrowImplicit | WithImplicitCheck(_: ThrowImplicit) => true
-      case _                                                     => false
+      case _: CanThrowImplicit | WithImplicitCheck(_: CanThrowImplicit) => true
+      case _ => false
     }
 
     private def registerImplicitException(node: Node): Unit = {
