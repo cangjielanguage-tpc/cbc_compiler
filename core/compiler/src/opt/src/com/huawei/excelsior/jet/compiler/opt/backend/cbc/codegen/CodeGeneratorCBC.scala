@@ -1148,18 +1148,20 @@ trait CodeGeneratorCBC
       saveStateForStackChecks(call)
     }
 
+    // TODO: remove this ugly workaround
+    //       this mov should be done right before call without extra transfer node!
+    private def genSaveCallRefTypeInfo(node: SaveCallRefTypeInfo): Unit = node.transferArg match {
+      case IReg(src) => asm.movAcc(src)
+      case sa @ StackAlloc.Local(_) =>
+        asm.loadUntypedAcc(LoadAccessKind.SPECIAL, sa.slot.asInstanceOf[FrameSlotCBC].untypedSlot)
+      case _ => shouldNotReachHere(s"Unexpected call reference TypeInfo source: ${node.transferArg}")
+    }
+
     override protected def genTransferImpl(node: Transfer): Unit = {
       val arg = node.transferArg
 
       (node, arg) match {
         case (dst, src) if dst.resource == src.resource => // nop
-
-        // TODO: remove this ugly workaround
-        //       this mov should be done right before call without extra transfer node!
-        case (_: SaveCallRefTypeInfo, IReg(src)) =>
-          asm.movAcc(src)
-        case (_: SaveCallRefTypeInfo, sa @ StackAlloc.Local(t)) =>
-          asm.loadUntypedAcc(LoadAccessKind.SPECIAL, sa.slot.asInstanceOf[FrameSlotCBC].untypedSlot)
 
         case (IReg(dst), IReg(src)) if arg.tpe.isHolderType => arg.tpe.asInstanceOf[HolderType].instantiatedSig match {
           case _: TypeVariable => asm.mov(dst, src, reference = true)
@@ -1445,6 +1447,7 @@ trait CodeGeneratorCBC
         addLivenessHints(node)
       }
       node match {
+        case x: SaveCallRefTypeInfo        => genSaveCallRefTypeInfo(x)  // The actual destination is IR_ACC, even when the allocated resources are equal.
         case x: Cmp                        => genCmp(x)
         case x: Sub                        => genSub(x)
         case x: Pow                        => genPow(x)

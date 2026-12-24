@@ -907,7 +907,7 @@ trait Deserialization extends IOComponent with UCEComponent { self: Universe =>
         case StoreStaticFieldSeq.Proto =>
           StoreStaticFieldSeq.proto(read.tpe())
 
-        case LoadTypeInfo.Proto =>
+        case LoadTypeInfo =>
           LoadTypeInfo.proto(read.sigType())
 
         case LoadTypeInfoGeneric.Proto =>

@@ -653,7 +653,7 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
       case _ if n == m => true
       case (n: LoadTypeInfo, m: LoadTypeInfo) => n.proto == m.proto
       case (n: LoadTypeInfoGeneric, m: LoadTypeInfoGeneric) =>
-        n.proto == m.proto && n.notControlArgs.lazyZip(m.notControlArgs).forall(haveSameTypeInfo)
+        n.proto == m.proto && n.argsSeq.lazyZip(m.argsSeq).forall(haveSameTypeInfo)
       case (n: GenericTypeArg, m: GenericTypeArg) =>
         n.proto == m.proto && haveSameTypeInfo(n.typeInfo, m.typeInfo)
       case _ => false
