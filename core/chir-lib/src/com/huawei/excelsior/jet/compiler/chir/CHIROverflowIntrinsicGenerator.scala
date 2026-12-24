@@ -11,7 +11,7 @@ package com.huawei.excelsior.jet.compiler.chir
 import CHIR.BuiltinType.{Int64, UInt64}
 
 object CHIROverflowIntrinsicGenerator {
-  import CbCEngineHelperLib.{helperIdentifier, importedHelper}
+  import CbcEngineHelperLib.{helperIdentifier, importedHelper}
 
   def forPackage: Seq[CHIRFuncGenerator] = {
     Seq(

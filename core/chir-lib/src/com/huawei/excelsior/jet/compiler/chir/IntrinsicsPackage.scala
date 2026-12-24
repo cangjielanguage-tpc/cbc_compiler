@@ -19,7 +19,7 @@ import com.huawei.excelsior.jet.compiler.chir.dsl.CHIRDSL
  * AOT and to cbc.
  */
 private final class IntrinsicsPackage extends CHIR.Package {
-  import CbCEngineHelperLib.importedHelper
+  import CbcEngineHelperLib.importedHelper
 
   private class CHIRThrowFuncGenerator(_name: String, _delegateTo: CHIR.Func) extends CHIRFuncGenerator {
     def generateFunc(_id: Int, state: PackageState): Option[CHIR.Func] = {

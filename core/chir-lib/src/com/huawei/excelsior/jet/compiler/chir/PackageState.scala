@@ -139,7 +139,7 @@ object PackageState {
   }
 }
 
-object CbCEngineHelperLib {
+object CbcEngineHelperLib {
   private val helperPackageName = "cangjie.runtime.cbcengine.helper"
 
   def helperIdentifier(name: String, suffix: String): String = {
