@@ -838,7 +838,7 @@ trait CangjieNodes { self: Universe =>
 
     private def irType(field: CangjieFieldReference): Type = {
       field.fieldType match {
-        case t: SignatureType.OptionLikeEnum if t.someType.isTypeVariable => TRefType
+        case t: SignatureType.OptionLikeEnum if t.someType.isTypeVariable => shouldNotReachHere(t)
         case t: SignatureType.TypeVariable => TRefType
         case _ => ValueType(field.fieldType)
       }
