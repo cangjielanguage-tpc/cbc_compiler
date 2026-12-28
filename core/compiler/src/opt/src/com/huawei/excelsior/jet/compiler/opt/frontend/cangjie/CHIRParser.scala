@@ -1090,7 +1090,7 @@ trait CHIRParser
             val res = chirPath match {
               case Seq(0) =>
                 val tupleType = SignatureType.PackedTuple(Seq(SignatureType.UInt32))
-                LoadFieldSeq(
+                loadFieldSeq(
                   maybeDerivedPtrBase(mem),
                   ReinterpretCast(ValueType(host), ValueType(tupleType))(mem),
                   ConstIndexFieldReference(0, tupleType, SignatureType.UInt32)
@@ -1122,7 +1122,7 @@ trait CHIRParser
                   if (shouldCopy) {
                     GetFieldSeqRef(maybeDerivedPtrBase(mem), mem, fields*)
                   } else {
-                    LoadFieldSeq(maybeDerivedPtrBase(mem), mem, fields*)
+                    loadFieldSeq(maybeDerivedPtrBase(mem), mem, fields*)
                   }
                 case Some(sf) =>
                   if (shouldCopy) {
@@ -1979,7 +1979,7 @@ trait CHIRParser
                     LoadMemory(pointee.toAsm, pointee, atomic = false)(mem)
                   } else if (pointee.isVariableSizeType) {
                     val field = createNoneReferenceNode(cpointerType, pointee)
-                    LoadFieldSeq(DerivedPtr.Local(), mem, field, loadTypeInfo(pointee))
+                    loadFieldSeq(DerivedPtr.Local(), mem, field, loadTypeInfo(pointee))
                   } else {
                     assert(pointee.isRecord)
                     val local = StackAlloc.Local(pointee)
@@ -2445,7 +2445,7 @@ trait CHIRParser
               mem match {
                 case mem @ GetFieldSeqRef(fields, _, base) =>
                   assert(sig == mem.resType, s"$sig != ${mem.resType} in $mem")
-                  LoadFieldSeq(maybeDerivedPtrBase(mem), base, fields*)
+                  loadFieldSeq(maybeDerivedPtrBase(mem), base, fields*)
                 case mem @ GetStaticFieldSeqRef(fields) =>
                   assert(sig == mem.resType, s"$sig != ${mem.resType} in $mem")
                   LoadStaticFieldSeq(DerivedPtr.Global(), fields*)
@@ -2722,7 +2722,7 @@ trait CHIRParser
             base match {
               case base: GetFieldSeqRef =>
                 assert(base.resType.isVariableSizeType, s"non-VST GetFieldSeqRef result type: ${base.resType} in $base")
-                LoadFieldSeq(base.baseRef, base.base, base.fields: _*)
+                loadFieldSeq(base.baseRef, base.base, base.fields*)
               case base => shouldNotReachHere(s"unexpected cast base: $base")
             }
           }
@@ -2914,9 +2914,9 @@ trait CHIRParser
           val rcvType = receiverType.get
           val field = createNoneReferenceNode(SignatureType.Tuple(Seq(rcvType)), rcvType)
           if (rcvType.isVariableSizeType) {
-            LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field, loadTypeInfo(rcvType))
+            loadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field, loadTypeInfo(rcvType))
           } else {
-            LoadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field)
+            loadFieldSeq(maybeDerivedPtrBase(rcv), rcv, field)
           }
         case rcv => rcv
       }
@@ -3220,7 +3220,7 @@ trait CHIRParser
           copy(elemType, local, addr)
           local
         } else {
-          LoadFieldSeq(maybeDerivedPtrBase(array), array, field)
+          loadFieldSeq(maybeDerivedPtrBase(array), array, field)
         }
       }
     }
@@ -3454,14 +3454,14 @@ trait CHIRParser
     } else {
       val field = arrayIndex(arrayType, idx)
       if (elemType.isVariableSizeType) {
-        LoadFieldSeq(maybeDerivedPtrBase(array), array, field, loadTypeInfo(elemType))
+        loadFieldSeq(maybeDerivedPtrBase(array), array, field, loadTypeInfo(elemType))
       } else if (needsCopy(elemType)) {
         val local = StackAlloc.Local(elemType)
         val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
         copy(elemType, local, addr)
         local
       } else {
-        LoadFieldSeq(maybeDerivedPtrBase(array), array, field)
+        loadFieldSeq(maybeDerivedPtrBase(array), array, field)
       }
     }
   }
@@ -3544,9 +3544,17 @@ trait CHIRParser
 
   private def createBox(base: SignatureType, value: Node): Node = {
     if (base.isVariableSizeType) {
-      LoadFieldSeq(maybeDerivedPtrBase(value), value, createNoneReferenceNode(base, base), loadTypeInfo(base))
+      loadFieldSeq(maybeDerivedPtrBase(value), value, createNoneReferenceNode(base, base), loadTypeInfo(base))
     } else {
       Box(base)(loadTypeInfo(base), value)
+    }
+  }
+
+  private def loadFieldSeq(baseRef: Node, base: Node, fields: Node*): Node = {
+    if (FieldSeqOperation.resType(fields).isVariableSizeType) {
+      LoadFieldSeq(baseRef, base, fields*)
+    } else {
+      LoadFieldSeqFixedSize(baseRef, base, fields*)
     }
   }
 
