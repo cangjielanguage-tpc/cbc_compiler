@@ -171,15 +171,9 @@ trait CangjieNodes { self: Universe =>
 
     def apply(baseRef: Node, base: Node, fields: Node*): Node = {
       require(FieldSeqOperation.initialRef(fields).maybeField.forall(!_.isStatic))
-      require(!FieldSeqOperation.resType(fields).isRecord || FieldSeqOperation.resType(fields).isVariableSizeType)
+      require(FieldSeqOperation.resType(fields).isVariableSizeType)
       require(!FieldSeqOperation.resType(fields).isZST)
-      val refType = FieldSeqOperation.refTpe(fields)
-      val resType = FieldSeqOperation.resTpe(fields)
-      if (FieldSeqOperation.resType(fields).isVariableSizeType) {
-        proto(refType, resType)(baseRef +: base +: fields*)
-      } else {
-        LoadFieldSeqFixedSize.proto(refType, resType)(baseRef +: base +: fields*)
-      }
+      proto(FieldSeqOperation.refTpe(fields), FieldSeqOperation.resTpe(fields))(baseRef +: base +: fields*)
     }
 
     def unapply(x: LoadFieldSeq) = Some(x.fields, x.baseRef, x.base)
@@ -203,6 +197,14 @@ trait CangjieNodes { self: Universe =>
     }
 
     def proto(refType: Type, resType: Type) = Prototype.intern(Proto(refType, resType))
+
+    def apply(baseRef: Node, base: Node, fields: Node*): Node = {
+      require(FieldSeqOperation.initialRef(fields).maybeField.forall(!_.isStatic))
+      require(!FieldSeqOperation.resType(fields).isVariableSizeType)
+      require(!FieldSeqOperation.resType(fields).isRecord)
+      require(!FieldSeqOperation.resType(fields).isZST)
+      proto(FieldSeqOperation.refTpe(fields), FieldSeqOperation.resTpe(fields))(baseRef +: base +: fields*)
+    }
   }
 
   class LoadStaticFieldSeq private(proto: LoadStaticFieldSeq.Proto)
