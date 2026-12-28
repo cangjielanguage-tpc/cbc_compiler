@@ -393,14 +393,6 @@ trait CodeGeneratorCBC
       val adapter = asm.adapter
 
       val fieldRefs = n.refs
-      val resultTypeInfo = n.resultTypeInfo
-      require(resultTypeInfo.isEmpty || n.resType.isVariableSizeType)
-
-      def resultTI: IR = {
-        require(resultTypeInfo.size == 1)
-        val IReg(ti) = resultTypeInfo.head
-        ti
-      }
 
       def indexReference(idx: Long, refType: SignatureType, fieldType: SignatureType): CangjieIndexReference = {
         def adjustRefType(t: SignatureType): SignatureType = t match {
@@ -502,14 +494,26 @@ trait CodeGeneratorCBC
         }
       }
 
-      def genAccess(store: Boolean, value: Node): Unit = {
+      def genAccessAddress(prefix: Seq[CangjieReferenceNode]): IR = prefix match {
+        case Seq(f: (FieldReferenceNode | FieldReferenceNodeGeneric)) if f.maybeField.isEmpty => noneFieldAddress
+        case _ =>
+          genAddress(IR1, prefix)
+          IR1
+      }
+
+      def accessReg(store: Boolean, value: Node) = {
         if (store) {
           maybeImmValue(value).foreach { x =>
             shouldNotReachHere(s"Field seq stores with imm are not supported: $x")
           }
         }
         val Reg(reg) = value
+        reg
+      }
 
+      def genFixedSizeAccess(store: Boolean, value: Node): Unit = {
+        require(!n.resType.isVariableSizeType)
+        val reg = accessReg(store, value)
         val (prefix, suffix) = n.splitFields
         val field = if (suffix.nonEmpty) {
           constrFieldRef(suffix)
@@ -539,28 +543,28 @@ trait CodeGeneratorCBC
               }
           }
         } else {
-          val address = prefix match {
-            case Seq(f: (FieldReferenceNode | FieldReferenceNodeGeneric)) if f.maybeField.isEmpty => noneFieldAddress
-            case _ =>
-              genAddress(IR1, prefix)
-              IR1
-          }
+          val address = genAccessAddress(prefix)
           val IReg(baseRef) = n.baseRef
-          if (n.resType.isVariableSizeType) {
-            if (store) {
-              asm.st(reg, baseRef, address, resultTI, NoneFieldReference())
-            } else {
-              asm.ld(reg, baseRef, address, resultTI, NoneFieldReference())
-              addXSite(n)
-              saveGCState(n)
-            }
+          if (store) {
+            asm.st(reg, baseRef, address, field)
           } else {
-            if (store) {
-              asm.st(reg, baseRef, address, field)
-            } else {
-              asm.ld(reg, baseRef, address, field)
-            }
+            asm.ld(reg, baseRef, address, field)
           }
+        }
+      }
+
+      def genVariableSizeAccess(store: Boolean, value: Node, typeInfo: Node): Unit = {
+        require(n.resType.isVariableSizeType)
+        val reg = accessReg(store, value)
+        val address = genAccessAddress(fieldRefs)
+        val IReg(baseRef) = n.baseRef
+        val IReg(ti) = typeInfo
+        if (store) {
+          asm.st(reg, baseRef, address, ti, NoneFieldReference())
+        } else {
+          asm.ld(reg, baseRef, address, ti, NoneFieldReference())
+          addXSite(n)
+          saveGCState(n)
         }
       }
 
@@ -568,12 +572,16 @@ trait CodeGeneratorCBC
         case _: GetFieldSeqRef | _: GetStaticFieldSeqRef =>
           val IReg(dst) = n
           genAddress(dst, fieldRefs)
-        case _: LoadFieldSeq | _: LoadFieldSeqFixedSize | _: LoadStaticFieldSeq =>
-          genAccess(store = false, n)
-        case op: StoreFieldSeq =>
-          genAccess(store = true, op.inValue)
+        case op: LoadFieldSeqVariableSize =>
+          genVariableSizeAccess(store = false, op, op.typeInfo)
+        case op: StoreFieldSeqVariableSize =>
+          genVariableSizeAccess(store = true, op.inValue, op.typeInfo)
+        case _: LoadFieldSeqFixedSize | _: LoadStaticFieldSeq =>
+          genFixedSizeAccess(store = false, n)
+        case op: StoreFieldSeqFixedSize =>
+          genFixedSizeAccess(store = true, op.inValue)
         case op: StoreStaticFieldSeq =>
-          genAccess(store = true, op.inValue)
+          genFixedSizeAccess(store = true, op.inValue)
       }
     }
 

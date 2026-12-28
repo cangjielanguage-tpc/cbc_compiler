@@ -895,8 +895,8 @@ trait Deserialization extends IOComponent with UCEComponent { self: Universe =>
         case GetStaticFieldSeqRef.Proto =>
           GetStaticFieldSeqRef.proto(read.tpe())
 
-        case LoadFieldSeq.Proto =>
-          LoadFieldSeq.proto(read.tpe(), read.tpe())
+        case LoadFieldSeqVariableSize.Proto =>
+          LoadFieldSeqVariableSize.proto(read.tpe(), read.tpe())
 
         case LoadFieldSeqFixedSize.Proto =>
           LoadFieldSeqFixedSize.proto(read.tpe(), read.tpe())
@@ -904,8 +904,11 @@ trait Deserialization extends IOComponent with UCEComponent { self: Universe =>
         case LoadStaticFieldSeq.Proto =>
           LoadStaticFieldSeq.proto(read.tpe())
 
-        case StoreFieldSeq.Proto =>
-          StoreFieldSeq.proto(read.tpe(), read.tpe())
+        case StoreFieldSeqFixedSize.Proto =>
+          StoreFieldSeqFixedSize.proto(read.tpe(), read.tpe())
+
+        case StoreFieldSeqVariableSize.Proto =>
+          StoreFieldSeqVariableSize.proto(read.tpe(), read.tpe())
 
         case StoreStaticFieldSeq.Proto =>
           StoreStaticFieldSeq.proto(read.tpe())

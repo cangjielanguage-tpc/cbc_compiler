@@ -100,6 +100,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
         typedFrameSlot(sa.kind).contains(cs.structureType) && !cs.structureType.isVariableSizeType
 
       case Edge(_: DerivedPtr.BaseHandle, _: GetStaticFieldSeqRef) => false
+      case Edge(_: DerivedPtr.BaseHandle, _: VariableSizeFieldSeqAccess) => false
       case Edge(_: DerivedPtr.BaseHandle, op: FieldSeqOperation) => FieldSeqOperation.isConstOffset(op.fields)
 
       case Edge(_, _: Call) => false
@@ -179,7 +180,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       else if (cp.hasComplexDst || cp.hasComplexSrc) ir1Set else emptySet
     }
 
-    case op: (LoadFieldSeq | LoadFieldSeqFixedSize | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq) => file match {
+    case op: (LoadFieldSeq | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq) => file match {
       case IREG =>
         val (prefix, _) = op.asInstanceOf[FieldSeqOperation].splitFields
         if prefix.nonEmpty then ir1Set else emptySet
@@ -263,7 +264,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       | AssignGeneric | InstanceOfGeneric | NewGeneric
       | TypeSize | TypeAlign | TypeSizeGeneric | TypeAlignGeneric
       | AtomicOps.AtomicNode | DerivedPtr.Local | DerivedPtr.Global | ZeroValueGeneric
-      | LoadFieldSeq | LoadFieldSeqFixedSize | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq
+      | LoadFieldSeq | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq
       | CangjieReferenceNode) => true
 
     case _: (TypeTest | CallTarget | MutFuncArgNode) => true // always grouped with another node
