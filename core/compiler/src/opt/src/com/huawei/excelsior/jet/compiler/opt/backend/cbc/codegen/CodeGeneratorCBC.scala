@@ -568,7 +568,7 @@ trait CodeGeneratorCBC
         case _: GetFieldSeqRef | _: GetStaticFieldSeqRef =>
           val IReg(dst) = n
           genAddress(dst, fieldRefs)
-        case _: LoadFieldSeq | _: LoadStaticFieldSeq =>
+        case _: LoadFieldSeq | _: LoadFieldSeqFixedSize | _: LoadStaticFieldSeq =>
           genAccess(store = false, n)
         case op: StoreFieldSeq =>
           genAccess(store = true, op.inValue)

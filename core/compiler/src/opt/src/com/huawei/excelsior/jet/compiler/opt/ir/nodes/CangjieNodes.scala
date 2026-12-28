@@ -173,10 +173,36 @@ trait CangjieNodes { self: Universe =>
       require(FieldSeqOperation.initialRef(fields).maybeField.forall(!_.isStatic))
       require(!FieldSeqOperation.resType(fields).isRecord || FieldSeqOperation.resType(fields).isVariableSizeType)
       require(!FieldSeqOperation.resType(fields).isZST)
-      proto(FieldSeqOperation.refTpe(fields), FieldSeqOperation.resTpe(fields))(baseRef +: base +: fields*)
+      val refType = FieldSeqOperation.refTpe(fields)
+      val resType = FieldSeqOperation.resTpe(fields)
+      if (FieldSeqOperation.resType(fields).isVariableSizeType) {
+        proto(refType, resType)(baseRef +: base +: fields*)
+      } else {
+        LoadFieldSeqFixedSize.proto(refType, resType)(baseRef +: base +: fields*)
+      }
     }
 
     def unapply(x: LoadFieldSeq) = Some(x.fields, x.baseRef, x.base)
+  }
+
+  // Variable-size loads may require boxing and can throw, so they must remain on the control and memory spine.
+  // Fixed-size loads can float subject to control and memory dependencies.
+  class LoadFieldSeqFixedSize private(proto: LoadFieldSeqFixedSize.Proto)
+    extends FloatingNodeWithVarArgs(proto) with InstanceFieldSeqOperation with ControlledNode with HasInMemory {
+
+    override def fields: Seq[Node] = argsTail(4)
+
+    def baseRef = arg(2)
+    def base = arg(3)
+  }
+
+  object LoadFieldSeqFixedSize {
+    case class Proto private[LoadFieldSeqFixedSize](refType: Type, resType: Type)
+      extends VarArgs[LoadFieldSeqFixedSize](ControlType, MemoryType, TRefType, refType)(AddrType)(resType) {
+      def newInstance() = new LoadFieldSeqFixedSize(this)
+    }
+
+    def proto(refType: Type, resType: Type) = Prototype.intern(Proto(refType, resType))
   }
 
   class LoadStaticFieldSeq private(proto: LoadStaticFieldSeq.Proto)

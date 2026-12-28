@@ -610,6 +610,8 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
           case n: LoadFieldSeq => replaceByCode(n) {
             LoadFieldSeq(n.baseRef, g.base, fields*)
           }
+          case n: LoadFieldSeqFixedSize => replaceTransitively(n,
+            LoadFieldSeqFixedSize.proto(FieldSeqOperation.refTpe(fields), n.tpe)(n.inCtrl +: n.inMemory +: n.baseRef +: g.base +: fields*))
           case n: StoreFieldSeq => replaceByCode(n) {
             StoreFieldSeq(n.baseRef, g.base, n.inValue, fields*)
           }
@@ -623,6 +625,8 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
           case n: LoadFieldSeq => replaceByCode(n) {
             LoadStaticFieldSeq(n.baseRef, fields*)
           }
+          case n: LoadFieldSeqFixedSize => replaceTransitively(n,
+            LoadStaticFieldSeq.proto(n.tpe)(n.inCtrl +: n.inMemory +: n.baseRef +: fields*))
           case n: StoreFieldSeq => replaceByCode(n) {
             StoreStaticFieldSeq(n.baseRef, n.inValue, fields*)
           }

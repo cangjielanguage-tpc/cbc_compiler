@@ -157,6 +157,7 @@ trait IOComponent extends BinaryIO { self: Universe =>
     TypeAlignGeneric.Proto,
     HConst,
     CheckedShift.Proto,
+    LoadFieldSeqFixedSize.Proto,
     // Add new prototypes above this line.
     "dummy last element for ease of rebase"
   )

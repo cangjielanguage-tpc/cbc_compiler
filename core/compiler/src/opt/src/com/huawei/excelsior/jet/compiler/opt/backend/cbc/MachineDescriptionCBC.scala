@@ -179,7 +179,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       else if (cp.hasComplexDst || cp.hasComplexSrc) ir1Set else emptySet
     }
 
-    case op: (LoadFieldSeq | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq) => file match {
+    case op: (LoadFieldSeq | LoadFieldSeqFixedSize | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq) => file match {
       case IREG =>
         val (prefix, _) = op.asInstanceOf[FieldSeqOperation].splitFields
         if prefix.nonEmpty then ir1Set else emptySet
@@ -263,7 +263,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       | AssignGeneric | InstanceOfGeneric | NewGeneric
       | TypeSize | TypeAlign | TypeSizeGeneric | TypeAlignGeneric
       | AtomicOps.AtomicNode | DerivedPtr.Local | DerivedPtr.Global | ZeroValueGeneric
-      | LoadFieldSeq | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq
+      | LoadFieldSeq | LoadFieldSeqFixedSize | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq
       | CangjieReferenceNode) => true
 
     case _: (TypeTest | CallTarget | MutFuncArgNode) => true // always grouped with another node
