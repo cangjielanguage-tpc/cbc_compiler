@@ -3433,43 +3433,43 @@ trait CHIRParser
   }
 
   private def arrayPut(arrayType: SignatureType, array: Node, idx: Node, value: Node): Unit = {
-      val elemType = arrayType.getArrayElemType
-      if (!elemType.isZST) {
-        val field = arrayIndex(arrayType, idx)
-        if (elemType.isVariableSizeType) {
-          StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field, loadTypeInfo(elemType))
-        } else if (needsCopy(elemType)) {
-          val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
-          copy(elemType, addr, value)
-        } else {
-          StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field)
-        }
-      }
-    }
-
-    private def arrayGet(arrayType: SignatureType, array: Node, idx: Node): Node = {
-      val elemType = arrayType.getArrayElemType
-      if (elemType.isZST) {
-        Void()
+    val elemType = arrayType.getArrayElemType
+    if (!elemType.isZST) {
+      val field = arrayIndex(arrayType, idx)
+      if (elemType.isVariableSizeType) {
+        StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field, loadTypeInfo(elemType))
+      } else if (needsCopy(elemType)) {
+        val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
+        copy(elemType, addr, value)
       } else {
-        val field = arrayIndex(arrayType, idx)
-        if (elemType.isVariableSizeType) {
-          LoadFieldSeq(maybeDerivedPtrBase(array), array, field, loadTypeInfo(elemType))
-        } else if (needsCopy(elemType)) {
-          val local = StackAlloc.Local(elemType)
-          val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
-          copy(elemType, local, addr)
-          local
-        } else {
-          LoadFieldSeq(maybeDerivedPtrBase(array), array, field)
-        }
+        StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field)
       }
     }
+  }
 
-    private def arrayIndex(arrayType: SignatureType, index: Node): CangjieReferenceNode = index match {
-      case IntegralConst(i) => createConstIndexNode(i, arrayType, arrayType.getArrayElemType)
-      case _ => createIndexNode(index, arrayType, arrayType.getArrayElemType)
+  private def arrayGet(arrayType: SignatureType, array: Node, idx: Node): Node = {
+    val elemType = arrayType.getArrayElemType
+    if (elemType.isZST) {
+      Void()
+    } else {
+      val field = arrayIndex(arrayType, idx)
+      if (elemType.isVariableSizeType) {
+        LoadFieldSeq(maybeDerivedPtrBase(array), array, field, loadTypeInfo(elemType))
+      } else if (needsCopy(elemType)) {
+        val local = StackAlloc.Local(elemType)
+        val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
+        copy(elemType, local, addr)
+        local
+      } else {
+        LoadFieldSeq(maybeDerivedPtrBase(array), array, field)
+      }
     }
+  }
+
+  private def arrayIndex(arrayType: SignatureType, index: Node): CangjieReferenceNode = index match {
+    case IntegralConst(i) => createConstIndexNode(i, arrayType, arrayType.getArrayElemType)
+    case _ => createIndexNode(index, arrayType, arrayType.getArrayElemType)
+  }
 
   private def createNoneReferenceNode(refType: SignatureType, fieldType: SignatureType): CangjieReferenceNode = {
     if (refType.isVariableLayoutType) {
