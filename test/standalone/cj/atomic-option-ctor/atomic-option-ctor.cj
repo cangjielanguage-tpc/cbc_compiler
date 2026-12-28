@@ -19,6 +19,8 @@ main() {
     swapFromNone()
     casNone()
     secondType()
+    storeAndLoad()
+    swapAndLoad()
     0
 }
 
@@ -59,5 +61,38 @@ func secondType() {
     a.store(Token(7))
     println(a.load())
     println(a.swap(None))
+    println(a.load())
+}
+
+// CAS checks that store writes the payload itself. Load after a successful CAS
+// checks that the raw payload is converted back to the generic Option result.
+func storeAndLoad() {
+    println("storeAndLoad")
+    let first = Marker(10)
+    let second = Marker(11)
+    let a = AtomicOptionReference<Marker>(first)
+    println(a.compareAndSwap(first, None))
+    println(a.load())
+    a.store(first)
+    println(a.compareAndSwap(first, second))
+    println(a.load())
+    a.store(None)
+    println(a.compareAndSwap(None, first))
+    println(a.load())
+}
+
+// Start with the raw payload written by CAS, then check both the value returned
+// by swap and the slot it writes for Some and None.
+func swapAndLoad() {
+    println("swapAndLoad")
+    let first = Marker(20)
+    let second = Marker(21)
+    let a = AtomicOptionReference<Marker>()
+    println(a.compareAndSwap(None, first))
+    println(a.swap(second))
+    println(a.compareAndSwap(second, None))
+    println(a.swap(first))
+    println(a.swap(None))
+    println(a.compareAndSwap(None, second))
     println(a.load())
 }
