@@ -1800,84 +1800,84 @@ trait CHIRParser
 
           case CHIR.Intrinsic.Kind.AtomicLoad =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val obj = args match {
               case Seq(obj, _) => state(obj)
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Load(field)(obj)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = conv.res(AtomicOps.Load(field)(obj))
 
           case CHIR.Intrinsic.Kind.AtomicStore =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, value) = args match {
               case Seq(obj, value, _) => (state(obj), state(value))
             }
-            val Seq(field) = declaredFields(refType)
-            AtomicOps.Store(field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, value))
+            val (field, conv) = atomicField(refType, valueType)
+            AtomicOps.Store(field)(obj, PutMemoryOperation.adjustValue(field.fieldType.toAsm, conv.arg(value)))
 
           case CHIR.Intrinsic.Kind.AtomicCAS =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, compareVal, swapVal) = args match {
               case Seq(obj, compareVal, swapVal, _, _) => (state(obj), state(compareVal), state(swapVal))
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.CAS(field)(obj, compareVal, swapVal)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = AtomicOps.CAS(field)(obj, conv.arg(compareVal), conv.arg(swapVal))
 
           case CHIR.Intrinsic.Kind.AtomicSwap =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, value) = args match {
               case Seq(obj, value, _) => (state(obj), state(value))
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.swap(field)(obj, value)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = conv.res(AtomicOps.Simple.swap(field)(obj, conv.arg(value)))
 
           case CHIR.Intrinsic.Kind.AtomicFetchAdd =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, value) = args match {
               case Seq(obj, value, _) => (state(obj), state(value))
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchAdd(field)(obj, value)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = conv.res(AtomicOps.Simple.fetchAdd(field)(obj, conv.arg(value)))
 
           case CHIR.Intrinsic.Kind.AtomicFetchSub =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, value) = args match {
               case Seq(obj, value, _) => (state(obj), state(value))
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchSub(field)(obj, value)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = conv.res(AtomicOps.Simple.fetchSub(field)(obj, conv.arg(value)))
 
           case CHIR.Intrinsic.Kind.AtomicFetchAnd =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, value) = args match {
               case Seq(obj, value, _) => (state(obj), state(value))
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchAnd(field)(obj, value)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = conv.res(AtomicOps.Simple.fetchAnd(field)(obj, conv.arg(value)))
 
           case CHIR.Intrinsic.Kind.AtomicFetchOr =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, value) = args match {
               case Seq(obj, value, _) => (state(obj), state(value))
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchOr(field)(obj, value)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = conv.res(AtomicOps.Simple.fetchOr(field)(obj, conv.arg(value)))
 
           case CHIR.Intrinsic.Kind.AtomicFetchXor =>
             val args = e.args
-            val ValueSig(refType) = args.head
+            val Seq(refType, valueType) = e.instantiatedTypeArgs.map(resolver.typeSig)
             val (obj, value) = args match {
               case Seq(obj, value, _) => (state(obj), state(value))
             }
-            val Seq(field) = declaredFields(refType)
-            state(e) = AtomicOps.Simple.fetchXor(field)(obj, value)
+            val (field, conv) = atomicField(refType, valueType)
+            state(e) = conv.res(AtomicOps.Simple.fetchXor(field)(obj, conv.arg(value)))
 
           case IK.Sqrt =>
             e.args.map(state.apply) match {
@@ -3148,6 +3148,51 @@ trait CHIRParser
       }
     }
 
+    private def atomicField(host: SignatureType, valueType: SignatureType): (CangjieFieldReference, ArgConverter) = {
+      val Seq(field) = declaredFields(host)
+
+      // AtomicOptionReference has following definition:
+      //
+      // {{{
+      //   public class AtomicOptionReference<T> where T <: Object {
+      //     private var value: Option<T> = None
+      //     ...
+      //   }
+      // }}}
+      //
+      // The value of this atomic reference is guaranteed to be null or traceable reference,
+      // which is also required for correct implementation of atomic operations defined in it.
+      //
+      // So we have to explicitly erase both:
+      // - field type from Option<T> to Option<Object> and
+      // - ref type from AtomicOptionReference<T> to AtomicOptionReference<Object>
+      // for resolution at run-time to be consistent.
+
+      valueType match {
+        case valueType: SignatureType.OptionLikeEnum =>
+          // Note: we should erase declared field type, not the value type passed from CHIR!
+          def erase(sig: SignatureType): SignatureType = sig.instantiate(Seq(ReferenceType.cangjieStdCoreObjectSig), Seq.empty)
+          val erasedField = field.copy(refType = erase(field.refType), fieldType = erase(field.fieldType))
+
+          // The local value of Option<T> where T <: Object corresponds to Box<Option<Object>>
+          // which should be converted to Option<Object> stored in field after erasure.
+          val converter = if (valueType.someType.isTypeVariable) {
+            new ArgConverter {
+              lazy val optionTypeInfo = loadTypeInfo(valueType)
+              lazy val baseTypeInfo = loadTypeInfo(valueType.someType)
+              def arg(x: Node) = OptionPayloadGeneric(valueType)(baseTypeInfo, optionTypeInfo, x)
+              def res(x: Node) = NewSomeOptionGeneric(valueType)(baseTypeInfo, optionTypeInfo, x)
+            }
+          } else {
+            ArgConverter.Identity
+          }
+
+          (erasedField, converter)
+        case _ =>
+          (field, ArgConverter.Identity)
+      }
+    }
+
     private def nullCheck(n: Node): Unit = {
       if (n.tpe.isTraceableRefType) {
         NullCheck(trusted = true)(n)
@@ -3388,43 +3433,43 @@ trait CHIRParser
   }
 
   private def arrayPut(arrayType: SignatureType, array: Node, idx: Node, value: Node): Unit = {
-      val elemType = arrayType.getArrayElemType
-      if (!elemType.isZST) {
-        val field = arrayIndex(arrayType, idx)
-        if (elemType.isVariableSizeType) {
-          StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field, loadTypeInfo(elemType))
-        } else if (needsCopy(elemType)) {
-          val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
-          copy(elemType, addr, value)
-        } else {
-          StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field)
-        }
-      }
-    }
-
-    private def arrayGet(arrayType: SignatureType, array: Node, idx: Node): Node = {
-      val elemType = arrayType.getArrayElemType
-      if (elemType.isZST) {
-        Void()
+    val elemType = arrayType.getArrayElemType
+    if (!elemType.isZST) {
+      val field = arrayIndex(arrayType, idx)
+      if (elemType.isVariableSizeType) {
+        StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field, loadTypeInfo(elemType))
+      } else if (needsCopy(elemType)) {
+        val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
+        copy(elemType, addr, value)
       } else {
-        val field = arrayIndex(arrayType, idx)
-        if (elemType.isVariableSizeType) {
-          LoadFieldSeq(maybeDerivedPtrBase(array), array, field, loadTypeInfo(elemType))
-        } else if (needsCopy(elemType)) {
-          val local = StackAlloc.Local(elemType)
-          val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
-          copy(elemType, local, addr)
-          local
-        } else {
-          LoadFieldSeq(maybeDerivedPtrBase(array), array, field)
-        }
+        StoreFieldSeq(maybeDerivedPtrBase(array), array, value, field)
       }
     }
+  }
 
-    private def arrayIndex(arrayType: SignatureType, index: Node): CangjieReferenceNode = index match {
-      case IntegralConst(i) => createConstIndexNode(i, arrayType, arrayType.getArrayElemType)
-      case _ => createIndexNode(index, arrayType, arrayType.getArrayElemType)
+  private def arrayGet(arrayType: SignatureType, array: Node, idx: Node): Node = {
+    val elemType = arrayType.getArrayElemType
+    if (elemType.isZST) {
+      Void()
+    } else {
+      val field = arrayIndex(arrayType, idx)
+      if (elemType.isVariableSizeType) {
+        LoadFieldSeq(maybeDerivedPtrBase(array), array, field, loadTypeInfo(elemType))
+      } else if (needsCopy(elemType)) {
+        val local = StackAlloc.Local(elemType)
+        val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
+        copy(elemType, local, addr)
+        local
+      } else {
+        LoadFieldSeq(maybeDerivedPtrBase(array), array, field)
+      }
     }
+  }
+
+  private def arrayIndex(arrayType: SignatureType, index: Node): CangjieReferenceNode = index match {
+    case IntegralConst(i) => createConstIndexNode(i, arrayType, arrayType.getArrayElemType)
+    case _ => createIndexNode(index, arrayType, arrayType.getArrayElemType)
+  }
 
   private def createNoneReferenceNode(refType: SignatureType, fieldType: SignatureType): CangjieReferenceNode = {
     if (refType.isVariableLayoutType) {
@@ -3571,6 +3616,18 @@ trait CHIRParser
   private def outerTypeInfoParam(): Node = {
     assert(rootMethod.getMethodType.hasOuterTypeInfoParameter)
     rootMethodParam(rootMethod.getMethodType.getOuterTypeInfoArgIdx)
+  }
+
+  private trait ArgConverter {
+    def arg(n: Node): Node
+    def res(n: Node): Node
+  }
+
+  private object ArgConverter {
+    object Identity extends ArgConverter {
+      def arg(n: Node) = n
+      def res(n: Node) = n
+    }
   }
 
 }
