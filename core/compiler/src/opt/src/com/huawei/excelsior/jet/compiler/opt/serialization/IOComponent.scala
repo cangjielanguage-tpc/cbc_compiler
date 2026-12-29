@@ -116,9 +116,9 @@ trait IOComponent extends BinaryIO { self: Universe =>
     UniversalGeneric.GetElementPtr.Proto,
     GetFieldSeqRef.Proto,
     GetStaticFieldSeqRef.Proto,
-    LoadFieldSeqVariableSize.Proto,
+    LoadFieldSeqVST.Proto,
     LoadStaticFieldSeq.Proto,
-    StoreFieldSeqFixedSize.Proto,
+    StoreFieldSeqFST.Proto,
     StoreStaticFieldSeq.Proto,
     DerivedPtr.Local,
     DerivedPtr.Global,
@@ -157,8 +157,8 @@ trait IOComponent extends BinaryIO { self: Universe =>
     TypeAlignGeneric.Proto,
     HConst,
     CheckedShift.Proto,
-    LoadFieldSeqFixedSize.Proto,
-    StoreFieldSeqVariableSize.Proto,
+    LoadFieldSeqFST.Proto,
+    StoreFieldSeqVST.Proto,
     // Add new prototypes above this line.
     "dummy last element for ease of rebase"
   )

@@ -139,7 +139,7 @@ trait CangjieNodes { self: Universe =>
     def unapply(x: GetStaticFieldSeqRef) = Some(x.fields)
   }
 
-  sealed trait VariableSizeFieldSeqAccess extends InstanceFieldSeqOperation {
+  sealed trait FieldSeqAccessVST extends InstanceFieldSeqOperation {
     def typeInfo: Node
   }
 
@@ -148,8 +148,8 @@ trait CangjieNodes { self: Universe =>
     def base = arg(3)
   }
 
-  class LoadFieldSeqVariableSize private(proto: LoadFieldSeqVariableSize.Proto)
-    extends NodeWithVarArgs(proto) with LoadFieldSeq with VariableSizeFieldSeqAccess with SpinalMemoryNode with ProducesValue with CanThrow {
+  class LoadFieldSeqVST private(proto: LoadFieldSeqVST.Proto)
+    extends NodeWithVarArgs(proto) with LoadFieldSeq with FieldSeqAccessVST with SpinalMemoryNode with ProducesValue with CanThrow {
 
     override def fields: Seq[Node] = argsTail(5)
     def typeInfo: Node = arg(4)
@@ -157,12 +157,12 @@ trait CangjieNodes { self: Universe =>
     override def canThrow = resType.isVariableSizeType
   }
 
-  object LoadFieldSeqVariableSize {
-    case class Proto private[LoadFieldSeqVariableSize](refType: Type, resType: Type)
-      extends VarArgs[LoadFieldSeqVariableSize](ControlType, MemoryType, TRefType, refType, AddrType)(AddrType)(resType)
-      with ControlMemoryValueTagged[LoadFieldSeqVariableSize] {
+  object LoadFieldSeqVST {
+    case class Proto private[LoadFieldSeqVST](refType: Type, resType: Type)
+      extends VarArgs[LoadFieldSeqVST](ControlType, MemoryType, TRefType, refType, AddrType)(AddrType)(resType)
+      with ControlMemoryValueTagged[LoadFieldSeqVST] {
 
-      def newInstance() = new LoadFieldSeqVariableSize(this)
+      def newInstance() = new LoadFieldSeqVST(this)
     }
 
     def proto(refType: Type, resType: Type) = {
@@ -180,16 +180,16 @@ trait CangjieNodes { self: Universe =>
 
   // Variable-size loads may require boxing and can throw, so they must remain on the control and memory spine.
   // Fixed-size loads can float subject to control and memory dependencies.
-  class LoadFieldSeqFixedSize private(proto: LoadFieldSeqFixedSize.Proto)
+  class LoadFieldSeqFST private(proto: LoadFieldSeqFST.Proto)
     extends FloatingNodeWithVarArgs(proto) with LoadFieldSeq with ControlledNode with HasInMemory {
 
     override def fields: Seq[Node] = argsTail(4)
   }
 
-  object LoadFieldSeqFixedSize {
-    case class Proto private[LoadFieldSeqFixedSize](refType: Type, resType: Type)
-      extends VarArgs[LoadFieldSeqFixedSize](ControlType, MemoryType, TRefType, refType)(AddrType)(resType) {
-      def newInstance() = new LoadFieldSeqFixedSize(this)
+  object LoadFieldSeqFST {
+    case class Proto private[LoadFieldSeqFST](refType: Type, resType: Type)
+      extends VarArgs[LoadFieldSeqFST](ControlType, MemoryType, TRefType, refType)(AddrType)(resType) {
+      def newInstance() = new LoadFieldSeqFST(this)
     }
 
     def proto(refType: Type, resType: Type) = Prototype.intern(Proto(refType, resType))
@@ -239,16 +239,16 @@ trait CangjieNodes { self: Universe =>
     def inValue = arg(4)
   }
 
-  class StoreFieldSeqFixedSize private(proto: StoreFieldSeqFixedSize.Proto)
+  class StoreFieldSeqFST private(proto: StoreFieldSeqFST.Proto)
     extends NodeWithVarArgs(proto) with StoreFieldSeq {
     override def fields: Seq[Node] = argsTail(5)
   }
 
-  object StoreFieldSeqFixedSize {
-    case class Proto private[StoreFieldSeqFixedSize](refType: Type, resType: Type)
-      extends VarArgs[StoreFieldSeqFixedSize](ControlType, MemoryType, TRefType, refType, resType)(AddrType)(VoidType)
-      with ControlMemoryTagged[StoreFieldSeqFixedSize] {
-      def newInstance() = new StoreFieldSeqFixedSize(this)
+  object StoreFieldSeqFST {
+    case class Proto private[StoreFieldSeqFST](refType: Type, resType: Type)
+      extends VarArgs[StoreFieldSeqFST](ControlType, MemoryType, TRefType, refType, resType)(AddrType)(VoidType)
+      with ControlMemoryTagged[StoreFieldSeqFST] {
+      def newInstance() = new StoreFieldSeqFST(this)
     }
 
     def proto(refType: Type, resType: Type) = {
@@ -264,17 +264,17 @@ trait CangjieNodes { self: Universe =>
     }
   }
 
-  class StoreFieldSeqVariableSize private(proto: StoreFieldSeqVariableSize.Proto)
-    extends NodeWithVarArgs(proto) with StoreFieldSeq with VariableSizeFieldSeqAccess {
+  class StoreFieldSeqVST private(proto: StoreFieldSeqVST.Proto)
+    extends NodeWithVarArgs(proto) with StoreFieldSeq with FieldSeqAccessVST {
     override def fields: Seq[Node] = argsTail(6)
     def typeInfo: Node = arg(5)
   }
 
-  object StoreFieldSeqVariableSize {
-    case class Proto private[StoreFieldSeqVariableSize](refType: Type, resType: Type)
-      extends VarArgs[StoreFieldSeqVariableSize](ControlType, MemoryType, TRefType, refType, resType, AddrType)(AddrType)(VoidType)
-      with ControlMemoryTagged[StoreFieldSeqVariableSize] {
-      def newInstance() = new StoreFieldSeqVariableSize(this)
+  object StoreFieldSeqVST {
+    case class Proto private[StoreFieldSeqVST](refType: Type, resType: Type)
+      extends VarArgs[StoreFieldSeqVST](ControlType, MemoryType, TRefType, refType, resType, AddrType)(AddrType)(VoidType)
+      with ControlMemoryTagged[StoreFieldSeqVST] {
+      def newInstance() = new StoreFieldSeqVST(this)
     }
 
     def proto(refType: Type, resType: Type) = Prototype.intern(Proto(refType, resType))
@@ -553,7 +553,7 @@ trait CangjieNodes { self: Universe =>
     case class Proto private[Box](base: SignatureType)
       extends FixedArgs[Box](ControlType, MemoryType, AddrType, ValueType.fromSig(base, instantiateRich = true))(ValueType.fromSig(SignatureType.Box(base)))
       with ControlMemoryValueTagged[Box] {
-      assert(!base.isVariableSizeType) // boxing VST is done via LoadFieldSeqVariableSize
+      assert(!base.isVariableSizeType) // boxing VST is done via LoadFieldSeqVST
 
       def newInstance() = new Box(this)
     }
