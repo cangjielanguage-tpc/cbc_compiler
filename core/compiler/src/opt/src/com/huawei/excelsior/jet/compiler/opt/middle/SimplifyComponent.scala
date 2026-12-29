@@ -607,11 +607,16 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
         n match {
           case n: GetFieldSeqRef => replaceTransitively(n,
             GetFieldSeqRef.proto(FieldSeqOperation.refTpe(fields), FieldSeqOperation.resAddrTpe(fields))(n.inCtrl +: n.baseRef +: g.base +: fields*))
-          case n: LoadFieldSeq => replaceByCode(n) {
-            LoadFieldSeq(n.baseRef, g.base, fields*)
+          case n: LoadFieldSeqVST => replaceByCode(n) {
+            LoadFieldSeqVST(n.baseRef, g.base, n.typeInfo, fields*)
           }
-          case n: StoreFieldSeq => replaceByCode(n) {
-            StoreFieldSeq(n.baseRef, g.base, n.inValue, fields*)
+          case n: LoadFieldSeqFST => replaceTransitively(n,
+            LoadFieldSeqFST.proto(FieldSeqOperation.refTpe(fields), n.tpe)(n.inCtrl +: n.inMemory +: n.baseRef +: g.base +: fields*))
+          case n: StoreFieldSeqFST => replaceByCode(n) {
+            StoreFieldSeqFST(n.baseRef, g.base, n.inValue, fields*)
+          }
+          case n: StoreFieldSeqVST => replaceByCode(n) {
+            StoreFieldSeqVST(n.baseRef, g.base, n.inValue, n.typeInfo, fields*)
           }
         }
         true
@@ -620,12 +625,13 @@ trait SimplifyComponent extends DivisionByConstantOptimizations with OptExtraInf
         val fields = g.refs ++ n.fields
         n match {
           case n: GetFieldSeqRef => replaceTransitively(n, GetStaticFieldSeqRef.proto(FieldSeqOperation.resAddrTpe(fields))(n.inCtrl +: n.baseRef +: fields*))
-          case n: LoadFieldSeq => replaceByCode(n) {
-            LoadStaticFieldSeq(n.baseRef, fields*)
-          }
-          case n: StoreFieldSeq => replaceByCode(n) {
+          case n: LoadFieldSeqFST => replaceTransitively(n,
+            LoadStaticFieldSeq.proto(n.tpe)(n.inCtrl +: n.inMemory +: n.baseRef +: fields*))
+          case n: StoreFieldSeqFST => replaceByCode(n) {
             StoreStaticFieldSeq(n.baseRef, n.inValue, fields*)
           }
+          case _: FieldSeqAccessVST =>
+            shouldNotReachHere("VST access cannot be folded into a static field sequence")
         }
         true
     }

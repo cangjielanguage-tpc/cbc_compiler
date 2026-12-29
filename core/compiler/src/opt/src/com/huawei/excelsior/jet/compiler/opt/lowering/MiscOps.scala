@@ -507,7 +507,7 @@ private[lowering] trait MiscOps extends Toolbox { self: Universe =>
       val address = GetFieldSeqRef(arrayFill.baseRef, arrayFill.array, field)
       CopyStructure(elementType)(arrayFill.baseRef, address, arrayFill.valueBaseRef, arrayFill.value)
     } else {
-      StoreFieldSeq(arrayFill.baseRef, arrayFill.array, arrayFill.value, field)
+      StoreFieldSeqFST(arrayFill.baseRef, arrayFill.array, arrayFill.value, field)
     }
 
     // Add backward edge and replace Proxy with proper Phi function.
@@ -572,7 +572,7 @@ private[lowering] trait MiscOps extends Toolbox { self: Universe =>
         } else {
           call
         }
-        StoreFieldSeq(arrayFill.baseRef, arrayFill.array, value, field)
+        StoreFieldSeqFST(arrayFill.baseRef, arrayFill.array, value, field)
       }
     }
 
@@ -601,7 +601,7 @@ private[lowering] trait MiscOps extends Toolbox { self: Universe =>
     continue(whileCheck.trueExit)
 
     val field = IndexFieldReferenceGeneric(arrayType, elementType)(index, arrayFill.arrayTypeInfo)
-    StoreFieldSeq(array, array, arrayFill.value, field, arrayFill.elementTypeInfo)
+    StoreFieldSeqVST(array, array, arrayFill.value, arrayFill.elementTypeInfo, field)
 
     // Add backward edge and replace Proxy with proper Phi function.
     val backEdge = Goto()
