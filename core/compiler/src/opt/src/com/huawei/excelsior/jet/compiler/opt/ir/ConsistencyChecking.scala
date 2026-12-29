@@ -194,7 +194,19 @@ trait ConsistencyChecking extends SynchronizationOptimization with UCEComponent 
           assert(phi.args.size == phi.block.arity)
 
         case ref: CangjieReferenceNode =>
-          assert(ref.uses.forall(_.isInstanceOf[FieldSeqOperation]))
+          assert(ref.uses.forall {
+            case _: FieldSeqOperation | _: FieldAddress => true
+            case _ => false
+          })
+
+        case addr: FieldAddress =>
+          assert(addr.hasGroup && addr.uses.size == 1)
+          assert(addr.singleUse == addr.groupRoot)
+          assert(addr.groupRoot match {
+            case load: LoadAtFieldAddress => load.address == addr
+            case store: StoreAtFieldAddress => store.address == addr
+            case _ => false
+          })
 
         case fieldSeqOp: FieldSeqOperation =>
           checkFieldSeqOperation(fieldSeqOp)

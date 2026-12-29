@@ -389,11 +389,35 @@ trait CodeGeneratorCBC
       saveGCState(n)
     }
 
-    private def genFieldSeqOperation(n: FieldSeqOperation): Unit = {
-      val adapter = asm.adapter
+    private def genLoadAtFieldAddress(n: LoadAtFieldAddress): Unit = {
+      val Reg(dst) = n
+      val field = constrFieldRef(n.address.fields)
+      n.address match {
+        case a: DirectFieldAddress =>
+          val IReg(base) = a.base
+          asm.ld(dst, base, field)
+        case a: DerivedFieldAddress =>
+          val IReg(baseRef) = a.baseRef
+          val IReg(base) = a.base
+          asm.ld(dst, baseRef, base, field, gcBaseIsReference = true)
+      }
+    }
 
-      val fieldRefs = n.refs
+    private def genStoreAtFieldAddress(n: StoreAtFieldAddress): Unit = {
+      val Reg(src) = n.inValue
+      val field = constrFieldRef(n.address.fields)
+      n.address match {
+        case a: DirectFieldAddress =>
+          val IReg(base) = a.base
+          asm.st(src, base, field)
+        case a: DerivedFieldAddress =>
+          val IReg(baseRef) = a.baseRef
+          val IReg(base) = a.base
+          asm.st(src, baseRef, base, field, gcBaseIsReference = true)
+      }
+    }
 
+    private def constrFieldRef(frs: Seq[Node]): CbcFileFormat.FieldReference = {
       def indexReference(idx: Long, refType: SignatureType, fieldType: SignatureType): CangjieIndexReference = {
         def adjustRefType(t: SignatureType): SignatureType = t match {
           case t: SignatureType.Box => SignatureType.Box(adjustRefType(t.base))
@@ -404,6 +428,23 @@ trait CodeGeneratorCBC
         }
         CangjieIndexReference(idx, adjustRefType(refType), fieldType)
       }
+
+      val adaptedRefs = frs.map {
+          case fr: FieldReferenceNode => fr.field
+          case fr: FieldReferenceNodeGeneric => fr.field
+          case fr: ConstIndexFieldReference => indexReference(fr.idx, fr.refType, fr.fieldType)
+          case fr: ConstIndexGeneric => indexReference(fr.idx, fr.refType, fr.fieldType)
+          case _ => shouldNotReachHere("not const field")
+      }.map(asm.adapter.field)
+
+        adaptedRefs match {
+          case Seq(field) => field
+          case refs => MultiFieldReference(refs.map(_.asInstanceOf[CbcFileFormat.FieldReferenceWithType]))
+        }
+    }
+
+    private def genFieldSeqOperation(n: FieldSeqOperation): Unit = {
+      val fieldRefs = n.refs
 
       def getBaseLocation(n: Node): IR | StackSlot.Typed = n match {
         case IReg(r) => r
@@ -417,21 +458,6 @@ trait CodeGeneratorCBC
         case FConst(c) => Some(java.lang.Float.floatToRawIntBits(c))
         case DConst(c) => Some(java.lang.Double.doubleToRawLongBits(c))
         case Reg(r) => None
-      }
-
-      def constrFieldRef(frs: Seq[Node]): CbcFileFormat.FieldReference = {
-        val adaptedRefs = frs.map {
-          case fr: FieldReferenceNode => fr.field
-          case fr: FieldReferenceNodeGeneric => fr.field
-          case fr: ConstIndexFieldReference => indexReference(fr.idx, fr.refType, fr.fieldType)
-          case fr: ConstIndexGeneric => indexReference(fr.idx, fr.refType, fr.fieldType)
-          case _ => shouldNotReachHere("not const field")
-        }.map(adapter.field)
-
-        adaptedRefs match {
-          case Seq(field) => field
-          case refs => MultiFieldReference(refs.map(_.asInstanceOf[CbcFileFormat.FieldReferenceWithType]))
-        }
       }
 
       @tailrec
@@ -1527,6 +1553,8 @@ trait CodeGeneratorCBC
         case x: InstanceOfGeneric => genInstanceOfGeneric(x)
         case x: NewGeneric => genNewGeneric(x)
 
+        case x: LoadAtFieldAddress => genLoadAtFieldAddress(x)
+        case x: StoreAtFieldAddress => genStoreAtFieldAddress(x)
         case x: FieldSeqOperation => genFieldSeqOperation(x)
 
         case x: InitStringRecord => genInitStringRecord(x)

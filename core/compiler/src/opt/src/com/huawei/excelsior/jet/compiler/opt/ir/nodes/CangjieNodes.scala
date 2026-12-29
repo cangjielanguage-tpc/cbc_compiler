@@ -369,6 +369,70 @@ trait CangjieNodes { self: Universe =>
     def unapply(x: StoreStaticFieldSeq) = Some(x.fields, x.baseRef, x.inValue)
   }
 
+  // An operand of one grouped load or store, not a materialized pointer.
+  sealed trait FieldAddress extends FloatingNode {
+    def base: Node
+    def fields: Seq[Node]
+  }
+
+  class DirectFieldAddress private(proto: DirectFieldAddress.Proto)
+    extends FloatingNodeWithVarArgs(proto) with FieldAddress {
+    def base: Node = arg(0)
+    def fields: Seq[Node] = argsTail(1)
+  }
+
+  object DirectFieldAddress {
+    case class Proto(baseType: Type) extends VarArgs[DirectFieldAddress](baseType)(AddrType)(AddrType) {
+      def newInstance() = new DirectFieldAddress(this)
+    }
+
+    def apply(base: Node, fields: Seq[Node]): DirectFieldAddress = {
+      require(FieldSeqOperation.refs(fields).forall(_.isPlain))
+      Prototype.intern(Proto(base.tpe)).exact(base +: fields*)
+    }
+  }
+
+  class DerivedFieldAddress private(proto: DerivedFieldAddress.Proto)
+    extends FloatingNodeWithVarArgs(proto) with FieldAddress {
+    def baseRef: Node = arg(0)
+    def base: Node = arg(1)
+    def fields: Seq[Node] = argsTail(2)
+  }
+
+  object DerivedFieldAddress {
+    case class Proto(baseRefType: Type, baseType: Type)
+      extends VarArgs[DerivedFieldAddress](baseRefType, baseType)(AddrType)(AddrType) {
+      def newInstance() = new DerivedFieldAddress(this)
+    }
+
+    def apply(baseRef: Node, base: Node, fields: Seq[Node]): DerivedFieldAddress = {
+      require(FieldSeqOperation.refs(fields).forall(_.isPlain))
+      Prototype.intern(Proto(baseRef.tpe, base.tpe)).exact(baseRef +: base +: fields*)
+    }
+  }
+
+  class LoadAtFieldAddress private(proto: LoadAtFieldAddress.Proto)
+    extends FloatingNodeWithFixedArgs(proto) with ControlledNode with HasInMemory {
+    def address: FieldAddress = arg(2).asInstanceOf[FieldAddress]
+  }
+  object LoadAtFieldAddress {
+    case class Proto(resType: Type) extends FixedArgs[LoadAtFieldAddress](ControlType, MemoryType, AddrType)(resType) {
+      def newInstance() = new LoadAtFieldAddress(this)
+    }
+  }
+
+  class StoreAtFieldAddress private(proto: StoreAtFieldAddress.Proto)
+    extends NodeWithFixedArgs(proto) with SpinalMemoryNode with NotProducesValue {
+    def address: FieldAddress = arg(2).asInstanceOf[FieldAddress]
+    def inValue: Node = arg(3)
+  }
+  object StoreAtFieldAddress {
+    case class Proto(valueType: Type) extends FixedArgs[StoreAtFieldAddress](ControlType, MemoryType, AddrType, valueType)(VoidType)
+      with ControlMemoryTagged[StoreAtFieldAddress] {
+      def newInstance() = new StoreAtFieldAddress(this)
+    }
+  }
+
   object DerivedPtr {
     // Base pointers
 

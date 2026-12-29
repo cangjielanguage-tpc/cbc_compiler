@@ -258,6 +258,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
       | CopyStructure | CopyStructureGeneric | CopyStructureCBC | Throw | InterfaceCastCBC | CatchCBC | EndLocalUnmovable | DebugBreakpoint
       | LoadMemory | StoreMemory | InitStringRecord | ThisTypeInfoCBC | ThisTypeInfoByCBC
       | GetFieldSeqRef | GetStaticFieldSeqRef
+      | FieldAddress | StoreAtFieldAddress | LoadAtFieldAddress
       | LoadTypeInfo | LoadTypeInfoGeneric | GenericTypeArg | Box | Unbox | UnboxRec | UnboxLea
       | SpawnClosure
       | OptionTagGeneric | OptionPayloadGeneric | NewNoneOptionGeneric | NewSomeOptionGeneric | SaveCallRefTypeInfo
