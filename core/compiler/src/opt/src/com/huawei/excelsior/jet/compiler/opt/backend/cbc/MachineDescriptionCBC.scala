@@ -100,6 +100,7 @@ trait MachineDescriptionCBC extends MachineDescription { self: Universe with Bac
         typedFrameSlot(sa.kind).contains(cs.structureType) && !cs.structureType.isVariableSizeType
 
       case Edge(_: DerivedPtr.BaseHandle, _: GetStaticFieldSeqRef) => false
+      case Edge(_: DerivedPtr.BaseHandle, _: FieldSeqAccessVST) => false
       case Edge(_: DerivedPtr.BaseHandle, op: FieldSeqOperation) => FieldSeqOperation.isConstOffset(op.fields)
 
       case Edge(_, _: Call) => false

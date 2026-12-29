@@ -42,7 +42,7 @@ trait LoweringCBC extends LoweringArch64 with PreLoweringCBC { self: Universe wi
       val address = GetFieldSeqRef(array, array, field)
       CopyStructure(elementType)(array, address, arrayFill.valueBaseRef, arrayFill.value)
     } else {
-      StoreFieldSeq(array, array, arrayFill.value, field)
+      StoreFieldSeqFST(array, array, arrayFill.value, field)
     }
 
     // Add backward edge and replace Proxy with proper Phi function.
