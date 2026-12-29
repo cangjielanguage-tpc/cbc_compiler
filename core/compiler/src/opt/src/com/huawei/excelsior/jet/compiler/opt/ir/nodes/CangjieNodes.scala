@@ -371,8 +371,23 @@ trait CangjieNodes { self: Universe =>
 
   // An operand of one grouped load or store, not a materialized pointer.
   sealed trait FieldAddress extends FloatingNode {
-    def base: Node
     def fields: Seq[Node]
+  }
+
+  class StaticFieldAddress private(proto: StaticFieldAddress.Proto.type)
+    extends FloatingNodeWithVarArgs(proto) with FieldAddress {
+    def fields: Seq[Node] = argsTail(0)
+  }
+
+  object StaticFieldAddress {
+    case object Proto extends VarArgs[StaticFieldAddress]()(AddrType)(AddrType) {
+      def newInstance() = new StaticFieldAddress(this)
+    }
+
+    def apply(fields: Seq[CangjieReferenceNode]): StaticFieldAddress = {
+      require(fields.head.maybeField.exists(_.isStatic) && fields.forall(_.isPlain))
+      Proto.exact(fields*)
+    }
   }
 
   class DirectFieldAddress private(proto: DirectFieldAddress.Proto)
@@ -419,6 +434,11 @@ trait CangjieNodes { self: Universe =>
     case class Proto(resType: Type) extends FixedArgs[LoadAtFieldAddress](ControlType, MemoryType, AddrType)(resType) {
       def newInstance() = new LoadAtFieldAddress(this)
     }
+
+    def apply(ctrl: UpperPoint, memory: MemoryNode, address: FieldAddress): Node = {
+      val resType = FieldSeqOperation.resTpe(address.fields)
+      Prototype.intern(Proto(resType)).withExplicitArgs(ctrl, memory, address)
+    }
   }
 
   class StoreAtFieldAddress private(proto: StoreAtFieldAddress.Proto)
@@ -430,6 +450,10 @@ trait CangjieNodes { self: Universe =>
     case class Proto(valueType: Type) extends FixedArgs[StoreAtFieldAddress](ControlType, MemoryType, AddrType, valueType)(VoidType)
       with ControlMemoryTagged[StoreAtFieldAddress] {
       def newInstance() = new StoreAtFieldAddress(this)
+    }
+
+    def apply(address: FieldAddress, value: Node): Node = {
+      Prototype.intern(Proto(value.tpe))(address, value)
     }
   }
 

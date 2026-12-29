@@ -43,7 +43,7 @@ trait NodesDescriptionCBC extends NodesDescription { self: Universe with BackEnd
 
     case _: (LoadFieldSeq | StoreFieldSeq) => fieldChainOpForm
 
-    case _: DirectFieldAddress => simpleForm
+    case _: (DirectFieldAddress | StaticFieldAddress) => simpleForm
     case _: (DerivedFieldAddress | StoreAtFieldAddress | LoadAtFieldAddress) => fieldChainOpForm
     case _: (LoadStaticFieldSeq | StoreStaticFieldSeq) => fieldChainOpForm
 

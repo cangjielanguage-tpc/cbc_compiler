@@ -145,40 +145,69 @@ trait PreparationCBC extends Preparation with FieldChainsCBC { self: Universe wi
   }
 
   private def selectFieldAccesses(): Unit = {
-    def selectAddress(op: InstanceFieldSeqOperation, ctrl: Node): Option[FieldAddress] = {
-      if (op.base.isInstanceOf[HasFrameSlot] || op.refs.exists {
+    // Keep synthetic no-field steps on the existing address-generation path.
+    def hasNoFieldStep(op: FieldSeqOperation): Boolean = {
+      op.refs.exists {
         case f: (FieldReferenceNode | FieldReferenceNodeGeneric) => f.maybeField.isEmpty
         case _ => false
-      }) return None
-
-      val (prefix, suffix) = op.splitFields
-      if (suffix.isEmpty) {
-        None
-      } else if (prefix.isEmpty) {
-        Option.when(op.base.tpe.isTraceableRefType)(DirectFieldAddress(op.base, suffix))
-      } else if (prefix.last.fieldType.isRecord && op.baseRef.tpe.isTraceableRefType &&
-          !op.baseRef.isInstanceOf[DerivedPtr.BaseHandle]) {
-        val proto = GetFieldSeqRef.proto(FieldSeqOperation.refTpe(prefix), FieldSeqOperation.resAddrTpe(prefix))
-        val pointer = proto.raw(ctrl +: op.baseRef +: op.base +: prefix*)
-        pointer.markExact()
-        Some(DerivedFieldAddress(op.baseRef, commit(pointer), suffix))
-      } else None
+      }
     }
 
-    for (op <- all[InstanceFieldSeqOperation].toList) {
+    def selectAddress(op: InstanceFieldSeqOperation, ctrl: UpperPoint): Option[FieldAddress] = {
+      if (op.base.isInstanceOf[HasFrameSlot] || hasNoFieldStep(op)) return None
+
+      op.splitFields match {
+        case (_, Seq()) => None
+        case (Seq(), suffix) =>
+          Option.when(op.base.tpe.isTraceableRefType)(DirectFieldAddress(op.base, suffix))
+        case (prefix, suffix) if prefix.last.fieldType.isRecord && op.baseRef.tpe.isTraceableRefType &&
+            !op.baseRef.isInstanceOf[DerivedPtr.BaseHandle] =>
+          val pointer = insertCodeAfter(ctrl) {
+            GetFieldSeqRef(op.baseRef, op.base, prefix*)
+          }
+          Some(DerivedFieldAddress(op.baseRef, pointer, suffix))
+        case _ => None
+      }
+    }
+
+    def selectStaticAddress(op: FieldSeqOperation): Option[FieldAddress] = {
+      if (hasNoFieldStep(op) || !op.initialRef.isPlain || !op.initialRef.maybeField.exists(_.isStatic) ||
+          (op.refs.size > 1 && op.initialRef.fieldType.isTraceableReference)) return None
+
+      op.splitFields match {
+        case (_, Seq()) => None
+        case (Seq(), fields) => Some(StaticFieldAddress(fields))
+        case _ => None
+      }
+    }
+
+    def replaceLoad(load: ControlledNode & HasInMemory, address: FieldAddress): Unit = {
+      val access = LoadAtFieldAddress(load.inCtrl, load.inMemory, address)
+      replaceTransitively(load, access)
+      address.attachToGroup(access, Group.AttachReason.CANGJIE_REFERENCE)
+    }
+
+    def replaceStore(store: SpinalNode, value: Node, address: FieldAddress): Unit = {
+      val access = replaceByCode(store) {
+        StoreAtFieldAddress(address, value)
+      }
+      address.attachToGroup(access, Group.AttachReason.CANGJIE_REFERENCE)
+    }
+
+    for (op <- all[FieldSeqOperation].toList) {
       withPos(op) {
         op match {
           case load: LoadFieldSeqFST => selectAddress(load, load.inCtrl).foreach { address =>
-            val access = Prototype.intern(LoadAtFieldAddress.Proto(load.tpe))
-              .withExplicitArgs(load.inCtrl, load.inMemory, address)
-            replaceTransitively(load, access)
-            address.attachToGroup(access, Group.AttachReason.CANGJIE_REFERENCE)
+            replaceLoad(load, address)
           }
           case store: StoreFieldSeqFST => selectAddress(store, store.inCtrl).foreach { address =>
-            val access = replaceByCode(store) {
-              Prototype.intern(StoreAtFieldAddress.Proto(store.inValue.tpe))(address, store.inValue)
-            }
-            address.attachToGroup(access, Group.AttachReason.CANGJIE_REFERENCE)
+            replaceStore(store, store.inValue, address)
+          }
+          case load: LoadStaticFieldSeq => selectStaticAddress(load).foreach { address =>
+            replaceLoad(load, address)
+          }
+          case store: StoreStaticFieldSeq => selectStaticAddress(store).foreach { address =>
+            replaceStore(store, store.inValue, address)
           }
           case _ =>
         }
