@@ -3448,9 +3448,7 @@ trait CHIRParser
       Void()
     } else {
       val field = arrayIndex(arrayType, idx)
-      if (elemType.isVariableSizeType) {
-        loadFieldSeq(maybeDerivedPtrBase(array), array, field, loadTypeInfo(elemType))
-      } else if (needsCopy(elemType)) {
+      if (!elemType.isVariableSizeType && needsCopy(elemType)) {
         val local = StackAlloc.Local(elemType)
         val addr = GetFieldSeqRef(maybeDerivedPtrBase(array), array, field)
         copy(elemType, local, addr)
