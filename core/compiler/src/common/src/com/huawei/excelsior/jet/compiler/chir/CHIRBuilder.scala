@@ -377,7 +377,7 @@ object CHIRBuilder {
         }
 
         for (symMethod <- symMethods) {
-          if (!symType.isCHIRDef && m.body.nonEmpty) {
+          if (!env.enabled(BoolOption.CbcOnly) && !symType.isCHIRDef && m.body.nonEmpty) {
             builder.markAsCHIRDef(symType)
           }
           if (symType.isCHIRDef && (!resolver.isImported(m) || m.body.nonEmpty)) {
