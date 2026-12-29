@@ -170,13 +170,18 @@ trait PreparationCBC extends Preparation with FieldChainsCBC { self: Universe wi
       }
     }
 
-    def selectStaticAddress(op: FieldSeqOperation): Option[FieldAddress] = {
+    def selectStaticAddress(op: FieldSeqOperation, ctrl: UpperPoint): Option[FieldAddress] = {
       if (hasNoFieldStep(op) || !op.initialRef.isPlain || !op.initialRef.maybeField.exists(_.isStatic) ||
           (op.refs.size > 1 && op.initialRef.fieldType.isTraceableReference)) return None
 
       op.splitFields match {
         case (_, Seq()) => None
         case (Seq(), fields) => Some(StaticFieldAddress(fields))
+        case (prefix, suffix) if prefix.last.fieldType.isRecord && op.baseRef.isInstanceOf[DerivedPtr.Global] =>
+          val pointer = insertCodeAfter(ctrl) {
+            GetStaticFieldSeqRef(op.baseRef, prefix*)
+          }
+          Some(DerivedFieldAddress(op.baseRef, pointer, suffix))
         case _ => None
       }
     }
@@ -203,10 +208,10 @@ trait PreparationCBC extends Preparation with FieldChainsCBC { self: Universe wi
           case store: StoreFieldSeqFST => selectAddress(store, store.inCtrl).foreach { address =>
             replaceStore(store, store.inValue, address)
           }
-          case load: LoadStaticFieldSeq => selectStaticAddress(load).foreach { address =>
+          case load: LoadStaticFieldSeq => selectStaticAddress(load, load.inCtrl).foreach { address =>
             replaceLoad(load, address)
           }
-          case store: StoreStaticFieldSeq => selectStaticAddress(store).foreach { address =>
+          case store: StoreStaticFieldSeq => selectStaticAddress(store, store.inCtrl).foreach { address =>
             replaceStore(store, store.inValue, address)
           }
           case _ =>

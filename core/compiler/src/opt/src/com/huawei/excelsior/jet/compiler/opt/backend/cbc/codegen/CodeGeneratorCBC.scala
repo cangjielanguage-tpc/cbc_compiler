@@ -400,7 +400,7 @@ trait CodeGeneratorCBC
         case a: DerivedFieldAddress =>
           val IReg(baseRef) = a.baseRef
           val IReg(base) = a.base
-          asm.ld(dst, baseRef, base, field, gcBaseIsReference = true)
+          asm.ld(dst, baseRef, base, field)
       }
     }
 
@@ -415,7 +415,7 @@ trait CodeGeneratorCBC
         case a: DerivedFieldAddress =>
           val IReg(baseRef) = a.baseRef
           val IReg(base) = a.base
-          asm.st(src, baseRef, base, field, gcBaseIsReference = true)
+          asm.st(src, baseRef, base, field)
       }
     }
 

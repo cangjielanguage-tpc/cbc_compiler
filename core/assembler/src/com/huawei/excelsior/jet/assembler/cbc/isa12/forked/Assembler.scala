@@ -1053,13 +1053,13 @@ trait ForkedAssembler {
     markLoadStoreValue(dst, fr, load = true)
   }
 
-  def ld(dst: Rg, baseRef: IR, derived: IR, fr: FieldReference, gcBaseIsReference: Boolean = false) = instr {
+  def ld(dst: Rg, baseRef: IR, derived: IR, fr: FieldReference) = instr {
     stream
       .opc8(Opcode.Ld_Derived)
       .bits(_.w4(dst).w4(dst))
       .bits(_.w4(baseRef).w4(derived))
       .sym16(fr)
-    if (gcBaseIsReference) analyzer.useRef(baseRef) else markMemBase(baseRef, fr)
+    markMemBase(baseRef, fr)
     analyzer.usePrim(derived)
     markLoadStoreValue(dst, fr, load = true)
   }
@@ -1144,13 +1144,13 @@ trait ForkedAssembler {
     markLoadStoreValue(src, fr, load = false)
   }
 
-  def st(src: Rg, base: IR, derived: IR, fr: FieldReference, gcBaseIsReference: Boolean = false) = instr {
+  def st(src: Rg, base: IR, derived: IR, fr: FieldReference) = instr {
     stream
       .opc8(Opcode.St_Derived)
       .bits(_.w4(src).w4(src))
       .bits(_.w4(base).w4(derived))
       .sym16(fr)
-    if (gcBaseIsReference) analyzer.useRef(base) else markMemBase(base, fr)
+    markMemBase(base, fr)
     analyzer.usePrim(derived)
     markLoadStoreValue(src, fr, load = false)
   }
