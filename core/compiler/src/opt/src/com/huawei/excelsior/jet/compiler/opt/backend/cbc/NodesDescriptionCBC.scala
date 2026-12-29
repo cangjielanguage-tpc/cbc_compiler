@@ -42,7 +42,10 @@ trait NodesDescriptionCBC extends NodesDescription { self: Universe with BackEnd
     case _: LoadTypeInfoGeneric => loadTypeInfoGenericForm
 
     case _: (LoadFieldSeq | StoreFieldSeq) => fieldChainOpForm
-    case _: (LoadStaticFieldSeq | StoreStaticFieldSeq)  => fieldChainOpForm
+
+    case _: DirectFieldAddress => simpleForm
+    case _: (DerivedFieldAddress | StoreAtFieldAddress | LoadAtFieldAddress) => fieldChainOpForm
+    case _: (LoadStaticFieldSeq | StoreStaticFieldSeq) => fieldChainOpForm
 
     case _: Return if Isa12Mode => simpleForm
 
@@ -68,6 +71,7 @@ trait NodesDescriptionCBC extends NodesDescription { self: Universe with BackEnd
       | MutFuncArgNode | MutFunc.Combine | Return | UniversalGeneric.ConvertHolder | BulldozerHint
       | LoadTypeInfoGeneric | GenericTypeArg
       | GetFieldSeqRef | GetStaticFieldSeqRef
+      | FieldAddress | StoreAtFieldAddress | LoadAtFieldAddress
       | LoadFieldSeq | LoadStaticFieldSeq | StoreFieldSeq | StoreStaticFieldSeq
       | CangjieReferenceNode
       | TypeSize | TypeAlign | TypeSizeGeneric | TypeAlignGeneric) => true

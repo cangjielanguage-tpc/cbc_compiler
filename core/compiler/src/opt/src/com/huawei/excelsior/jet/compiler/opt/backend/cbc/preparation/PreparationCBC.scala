@@ -130,13 +130,57 @@ trait PreparationCBC extends Preparation with FieldChainsCBC { self: Universe wi
 
   override def prepareCangjieReferenceNode(): Unit = {
     if (isStandalone) {
+      selectFieldAccesses()
       for {
         n <- all[CangjieReferenceNode].toList
         m <- Node.rematerializeCompletely(n)
       } {
         m.singleUse match {
           case use: FieldSeqOperation => m.attachToGroup(use, Group.AttachReason.CANGJIE_REFERENCE)
+          case use: FieldAddress => m.attachToGroup(use.groupRoot, Group.AttachReason.CANGJIE_REFERENCE)
           case use => shouldNotReachHere(use)
+        }
+      }
+    }
+  }
+
+  private def selectFieldAccesses(): Unit = {
+    def selectAddress(op: InstanceFieldSeqOperation, ctrl: Node): Option[FieldAddress] = {
+      if (op.base.isInstanceOf[HasFrameSlot] || op.refs.exists {
+        case f: (FieldReferenceNode | FieldReferenceNodeGeneric) => f.maybeField.isEmpty
+        case _ => false
+      }) return None
+
+      val (prefix, suffix) = op.splitFields
+      if (suffix.isEmpty) {
+        None
+      } else if (prefix.isEmpty) {
+        Option.when(op.base.tpe.isTraceableRefType)(DirectFieldAddress(op.base, suffix))
+      } else if (prefix.last.fieldType.isRecord && op.baseRef.tpe.isTraceableRefType &&
+          !op.baseRef.isInstanceOf[DerivedPtr.BaseHandle]) {
+        val proto = GetFieldSeqRef.proto(FieldSeqOperation.refTpe(prefix), FieldSeqOperation.resAddrTpe(prefix))
+        val pointer = proto.raw(ctrl +: op.baseRef +: op.base +: prefix*)
+        pointer.markExact()
+        Some(DerivedFieldAddress(op.baseRef, commit(pointer), suffix))
+      } else None
+    }
+
+    for (op <- all[InstanceFieldSeqOperation].toList) {
+      withPos(op) {
+        op match {
+          case load: LoadFieldSeqFST => selectAddress(load, load.inCtrl).foreach { address =>
+            val access = Prototype.intern(LoadAtFieldAddress.Proto(load.tpe))
+              .withExplicitArgs(load.inCtrl, load.inMemory, address)
+            replaceTransitively(load, access)
+            address.attachToGroup(access, Group.AttachReason.CANGJIE_REFERENCE)
+          }
+          case store: StoreFieldSeqFST => selectAddress(store, store.inCtrl).foreach { address =>
+            val access = replaceByCode(store) {
+              Prototype.intern(StoreAtFieldAddress.Proto(store.inValue.tpe))(address, store.inValue)
+            }
+            address.attachToGroup(access, Group.AttachReason.CANGJIE_REFERENCE)
+          }
+          case _ =>
         }
       }
     }
