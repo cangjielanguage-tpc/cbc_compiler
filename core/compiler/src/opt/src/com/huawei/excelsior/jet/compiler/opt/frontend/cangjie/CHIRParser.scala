@@ -3548,18 +3548,18 @@ trait CHIRParser
   private def loadFieldSeq(baseRef: Node, base: Node, fields: Node*): Node = {
     val resType = FieldSeqOperation.resType(fields)
     if (resType.isVariableSizeType) {
-      LoadFieldSeqVariableSize(baseRef, base, loadTypeInfo(resType), fields*)
+      LoadFieldSeqVST(baseRef, base, loadTypeInfo(resType), fields*)
     } else {
-      LoadFieldSeqFixedSize(baseRef, base, fields*)
+      LoadFieldSeqFST(baseRef, base, fields*)
     }
   }
 
   private def storeFieldSeq(baseRef: Node, base: Node, value: Node, fields: Node*): Node = {
     val resType = FieldSeqOperation.resType(fields)
     if (resType.isVariableSizeType) {
-      StoreFieldSeqVariableSize(baseRef, base, value, loadTypeInfo(resType), fields*)
+      StoreFieldSeqVST(baseRef, base, value, loadTypeInfo(resType), fields*)
     } else {
-      StoreFieldSeqFixedSize(baseRef, base, value, fields*)
+      StoreFieldSeqFST(baseRef, base, value, fields*)
     }
   }
 

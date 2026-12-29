@@ -340,11 +340,11 @@ trait Serialization extends IOComponent { self: Universe =>
 
         case _: GetFieldSeqRef => GetFieldSeqRef.Proto
         case _: GetStaticFieldSeqRef => GetStaticFieldSeqRef.Proto
-        case _: LoadFieldSeqVariableSize => LoadFieldSeqVariableSize.Proto
-        case _: LoadFieldSeqFixedSize => LoadFieldSeqFixedSize.Proto
+        case _: LoadFieldSeqVST => LoadFieldSeqVST.Proto
+        case _: LoadFieldSeqFST => LoadFieldSeqFST.Proto
         case _: LoadStaticFieldSeq => LoadStaticFieldSeq.Proto
-        case _: StoreFieldSeqFixedSize => StoreFieldSeqFixedSize.Proto
-        case _: StoreFieldSeqVariableSize => StoreFieldSeqVariableSize.Proto
+        case _: StoreFieldSeqFST => StoreFieldSeqFST.Proto
+        case _: StoreFieldSeqVST => StoreFieldSeqVST.Proto
         case _: StoreStaticFieldSeq => StoreStaticFieldSeq.Proto
         case _: ZeroValueGeneric => ZeroValueGeneric.Proto
         case _: LoadTypeInfoGeneric => LoadTypeInfoGeneric.Proto
